@@ -1,0 +1,156 @@
+@layer theme, base, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./components/HeadCalibrationModal.tsx";
+@source "./components/HeadTrackingController.tsx";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-accent: #E07A22;
+  --color-success: #146C43;
+  --color-warning: #BA5E00;
+
+  --color-light-primary: #005230;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #146C43;
+  --color-light-on-primary-container: #98EAB7;
+  --color-light-secondary: #954A00;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #FF923A;
+  --color-light-on-secondary-container: #693300;
+  --color-light-tertiary: #782E35;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-tertiary-container: #96454B;
+  --color-light-on-tertiary-container: #FFCCCD;
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #93000A;
+  --color-light-background: #F8FAF9;
+  --color-light-on-background: #191C1C;
+  --color-light-surface: #F8FAF9;
+  --color-light-surface-dim: #D8DADA;
+  --color-light-surface-bright: #F8FAF9;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F2F4F3;
+  --color-light-surface-container: #ECEEED;
+  --color-light-surface-container-high: #E6E9E8;
+  --color-light-surface-container-highest: #E1E3E2;
+  --color-light-on-surface: #191C1C;
+  --color-light-surface-variant: #DBE5DB;
+  --color-light-on-surface-variant: #3F4941;
+  --color-light-outline: #6F7A71;
+  --color-light-outline-variant: #BFC9BF;
+  --color-light-inverse-surface: #2E3131;
+  --color-light-inverse-on-surface: #EFF1F0;
+  --color-light-inverse-primary: #86D8A5;
+
+  --color-dark-primary: #86D8A5;
+  --color-dark-on-primary: #00391F;
+  --color-dark-primary-container: #146C43;
+  --color-dark-on-primary-container: #98EAB7;
+  --color-dark-secondary: #FFB784;
+  --color-dark-on-secondary: #4F2500;
+  --color-dark-secondary-container: #DB761E;
+  --color-dark-on-secondary-container: #200B00;
+  --color-dark-tertiary: #FFB3B5;
+  --color-dark-on-tertiary: #5B1820;
+  --color-dark-tertiary-container: #96454B;
+  --color-dark-on-tertiary-container: #FFCCCD;
+  --color-dark-error: #FFB4AB;
+  --color-dark-on-error: #690005;
+  --color-dark-error-container: #93000A;
+  --color-dark-on-error-container: #FFDAD6;
+  --color-dark-background: #111414;
+  --color-dark-on-background: #E1E3E2;
+  --color-dark-surface: #111414;
+  --color-dark-surface-dim: #111414;
+  --color-dark-surface-bright: #363A39;
+  --color-dark-surface-container-lowest: #0B0F0F;
+  --color-dark-surface-container-low: #191C1C;
+  --color-dark-surface-container: #1D2020;
+  --color-dark-surface-container-high: #272B2A;
+  --color-dark-surface-container-highest: #323535;
+  --color-dark-on-surface: #E1E3E2;
+  --color-dark-surface-variant: #3F4941;
+  --color-dark-on-surface-variant: #BFC9BF;
+  --color-dark-outline: #89938A;
+  --color-dark-outline-variant: #3F4941;
+  --color-dark-inverse-surface: #E1E3E2;
+  --color-dark-inverse-on-surface: #2E3131;
+  --color-dark-inverse-primary: #146C43;
+
+  --font-display: "Playfair Display Variable", Georgia, serif;
+  --font-headline: "Outfit Variable", system-ui, sans-serif;
+  --font-title: "Outfit Variable", system-ui, sans-serif;
+  --font-body: "Outfit Variable", system-ui, sans-serif;
+  --font-label: "Outfit Variable", system-ui, sans-serif;
+  --font-mono: "Red Hat Mono", ui-monospace, monospace;
+
+  --text-display-lg: clamp(36px, calc(44px * var(--font-scale, 1)), 48px);
+  --text-display-lg--line-height: clamp(44px, calc(52px * var(--font-scale, 1)), 56px);
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 700;
+
+  --text-display-lg-mobile: clamp(28px, calc(32px * var(--font-scale, 1)), 35px);
+  --text-display-lg-mobile--line-height: clamp(34px, calc(38px * var(--font-scale, 1)), 42px);
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 700;
+
+  --text-headline-lg: clamp(30px, calc(34px * var(--font-scale, 1)), 38px);
+  --text-headline-lg--line-height: clamp(38px, calc(42px * var(--font-scale, 1)), 46px);
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 600;
+
+  --text-headline-lg-mobile: clamp(23px, calc(26px * var(--font-scale, 1)), 29px);
+  --text-headline-lg-mobile--line-height: clamp(29px, calc(32px * var(--font-scale, 1)), 36px);
+  --text-headline-lg-mobile--letter-spacing: 0px;
+  --text-headline-lg-mobile--font-weight: 600;
+
+  --text-headline-md: calc(24px * var(--font-scale, 1));
+  --text-headline-md--line-height: calc(30px * var(--font-scale, 1));
+  --text-headline-md--letter-spacing: -0.1px;
+  --text-headline-md--font-weight: 600;
+
+  --text-headline-sm: calc(20px * var(--font-scale, 1));
+  --text-headline-sm--line-height: calc(26px * var(--font-scale, 1));
+  --text-headline-sm--letter-spacing: 0px;
+  --text-headline-sm--font-weight: 600;
+
+  --text-title-md: calc(16px * var(--font-scale, 1));
+  --text-title-md--line-height: calc(22px * var(--font-scale, 1));
+  --text-title-md--letter-spacing: 0px;
+  --text-title-md--font-weight: 600;
+
+  --text-body-lg: calc(16px * var(--font-scale, 1));
+  --text-body-lg--line-height: calc(24px * var(--font-scale, 1));
+  --text-body-lg--letter-spacing: 0px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: calc(14px * var(--font-scale, 1));
+  --text-body-md--line-height: calc(20px * var(--font-scale, 1));
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+
+  --text-label-lg: calc(14px * var(--font-scale, 1));
+  --text-label-lg--line-height: calc(20px * var(--font-scale, 1));
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-sm: calc(12px * var(--font-scale, 1));
+  --text-label-sm--line-height: calc(16px * var(--font-scale, 1));
+  --text-label-sm--letter-spacing: 0.2px;
+  --text-label-sm--font-weight: 500;
+
+  --text-mono-md: calc(14px * var(--font-scale, 1));
+  --text-mono-md--line-height: calc(20px * var(--font-scale, 1));
+  --text-mono-md--letter-spacing: 0px;
+  --text-mono-md--font-weight: 500;
+
+  --radius-sm: 4px;
+  --radius-DEFAULT: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --transition-duration-state-change: 100ms;
+}

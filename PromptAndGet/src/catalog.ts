@@ -19,7 +19,7 @@ export type Draft = {
   signals: string[]
 }
 
-export type Profile = Draft & { id: string; updated_at: string; demo: boolean }
+export type Profile = Draft & { id: string; updated_at: string; demo: boolean; owned: boolean; bookable: boolean }
 export type Match = { id: string; reason: string }
 export type ChatResult = { matches: Match[]; model: string | null; retrieval: string }
 export type Suggestions = { tags: string[]; signals: string[]; model: string }

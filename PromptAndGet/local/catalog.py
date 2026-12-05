@@ -18,6 +18,7 @@ TEXT_FIELDS = {"name": 60, "title": 100, "city": 60, "availability": 120, "descr
 def database():
     connection = sqlite3.connect(DATABASE)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
     try:
         with connection:
             yield connection
@@ -29,19 +30,36 @@ def initialize():
     DATABASE.parent.mkdir(parents=True, exist_ok=True)
     with database() as connection:
         connection.execute("PRAGMA journal_mode = WAL")
+        # Execute migrations and seeds under one write lock so a retry never leaves a half-applied schema.
+        connection.execute("BEGIN IMMEDIATE")
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if version == 0:
-            connection.executescript((ROOT / "schema.sql").read_text())
+        if version < 1:
+            apply_sql(connection, "schema.sql")
             for seed in json.loads((ROOT / "seed.json").read_text()):
                 connection.execute("""INSERT OR IGNORE INTO profiles
                     (id, name, title, kind, mode, city, availability, description, tags_json, signals_json, remote, demo)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""",
                     [*seed[:8], json.dumps(seed[8], ensure_ascii=False), json.dumps(seed[9], ensure_ascii=False), seed[10]])
-            connection.execute("PRAGMA user_version = 1")
+        if version < 2:
+            apply_sql(connection, "migration_002.sql")
+            for item in json.loads((ROOT / "market_seed.json").read_text()):
+                connection.execute("""INSERT INTO market_items
+                   (id,title,category,condition,condition_note,price,city,seller,image,description,specs)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""", [*item[:10], json.dumps(item[10], ensure_ascii=False)])
+            connection.execute("PRAGMA user_version = 2")
 
 
-def profile(row):
+def apply_sql(connection, filename):
+    for statement in (ROOT / filename).read_text().split(";"):
+        if statement.strip():
+            connection.execute(statement)
+
+
+def profile(row, user_id=None):
     result = dict(row)
+    owner = result.pop("owner_id")
+    result["owned"] = not result["demo"] and (owner is None or owner == user_id)
+    result["bookable"] = owner is not None and owner != user_id
     for field in ("tags", "signals"):
         result[field] = json.loads(result.pop(field + "_json"))
     for field in ("active", "remote", "demo"):
@@ -49,9 +67,12 @@ def profile(row):
     return result
 
 
-def profiles():
+def profiles(user_id=None):
     with database() as connection:
-        return [profile(row) for row in connection.execute("SELECT * FROM profiles ORDER BY demo, updated_at DESC, rowid")]
+        return [profile(row, user_id) for row in connection.execute("""
+            SELECT * FROM profiles WHERE active=1 OR (demo=0 AND (owner_id IS NULL OR owner_id=?))
+            ORDER BY demo, updated_at DESC, rowid
+            """, (user_id,))]
 
 
 def clean_list(values, size, limit):
@@ -88,7 +109,7 @@ def draft(data):
     return result
 
 
-def save(data, identifier=None):
+def save(data, identifier=None, user_id=None):
     values = draft(data)
     for field in ("tags", "signals"):
         values[field + "_json"] = json.dumps(values.pop(field), ensure_ascii=False)
@@ -97,15 +118,15 @@ def save(data, identifier=None):
         if identifier is None:
             identifier = uuid4().hex
             placeholders = ",".join("?" for _ in columns)
-            connection.execute(f"INSERT INTO profiles (id,{','.join(columns)}) VALUES (?,{placeholders})",
-                               (identifier, *values.values()))
+            connection.execute(f"INSERT INTO profiles (id,owner_id,{','.join(columns)}) VALUES (?,?,{placeholders})",
+                               (identifier, user_id, *values.values()))
         else:
             assignments = ",".join(f"{column}=?" for column in columns)
             updated = connection.execute(f"""UPDATE profiles SET {assignments}, updated_at=CURRENT_TIMESTAMP
-                                         WHERE id=? AND demo=0""", (*values.values(), identifier))
+                                         WHERE id=? AND demo=0 AND (owner_id IS NULL OR owner_id=?)""", (*values.values(), identifier, user_id))
             if not updated.rowcount:
                 raise KeyError(identifier)
-        return profile(connection.execute("SELECT * FROM profiles WHERE id=?", (identifier,)).fetchone())
+        return profile(connection.execute("SELECT * FROM profiles WHERE id=?", (identifier,)).fetchone(), user_id)
 
 
 def normalized(text):

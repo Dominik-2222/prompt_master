@@ -1,0 +1,132 @@
+import { Accessibility, CalendarDays, Camera, Laptop, Mail, Moon, Plus, Sun, UserRound } from 'lucide-react'
+import { useState } from 'react'
+import { useAccessibility } from './accessibility-context'
+import { PersonBadge } from './BrowsePages'
+import type { Profile } from './catalog'
+import type { Community } from './community'
+
+const themes = {
+  system: { name: 'Systemowy', description: 'Używa motywu urządzenia', icon: Laptop },
+  light: { name: 'Jasny', description: 'Jasne tło i zielone akcenty', icon: Sun },
+  dark: { name: 'Ciemny', description: 'Ciemne tło i jaśniejszy tekst', icon: Moon },
+}
+export type Theme = keyof typeof themes
+
+function email(profile: Profile, subject: string, body: string) {
+  return `mailto:${profile.contact}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
+export function BookingPage({ profile, community }: { profile: Profile; community: Community }) {
+  const [today] = useState(() => new Date().toLocaleDateString('sv-SE'))
+  const [date, setDate] = useState('')
+  const [time, setTime] = useState('')
+  const [note, setNote] = useState('')
+  const [pending, setPending] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [issue, setIssue] = useState('')
+  const online = profile.bookable && Boolean(community.user)
+  return <main className="wrap subpage booking-page">
+    <div className="page-heading"><h1>Zaproponuj termin</h1><p>Wybierz dogodny termin. Termin potwierdza osoba z oferty.</p></div>
+    <div className="two-columns">
+      <form className="panel content-card booking-form" data-nav-key="1" data-nav-container="true" onSubmit={async event => {
+        event.preventDefault()
+        setIssue('')
+        if (online) {
+          setPending(true)
+          try {
+            await community.change('bookings', 'POST', { profile_id: profile.id, date, time, note })
+            setSaved(true)
+          } catch (error) { setIssue((error as Error).message) }
+          finally { setPending(false) }
+        } else if (profile.contact && date && time) {
+          window.location.href = email(profile, 'PromptAndGet · propozycja terminu', `Dzień dobry,\n\ninteresuje mnie oferta „${profile.title}”. Proponuję termin ${date} o ${time}.\n\n${note.trim()}`)
+        }
+      }}>
+        <h2><CalendarDays size={20} /> Proponowany termin</h2>
+        <div className="fields">
+          <label>Data<input type="date" required min={today} value={date} onChange={event => setDate(event.target.value)} /></label>
+          <label>Godzina<input type="time" required value={time} onChange={event => setTime(event.target.value)} /></label>
+          <label className="wide">Dodatkowe informacje<textarea rows={5} value={note} maxLength={1000} placeholder="Napisz, czego potrzebujesz lub jak chcesz się spotkać." onChange={event => setNote(event.target.value)} /></label>
+        </div>
+        {issue && <p className="error" role="alert">{issue}</p>}
+        {saved ? <p className="notice" role="status">Propozycja zapisana. <a className="text-link" href="/wiadomosci">Zobacz swoje terminy</a></p> : profile.bookable && !community.user ?
+          <a className="btn primary" href={'/logowanie?dalej=' + encodeURIComponent('/rezerwuj/' + profile.id)}>Zaloguj się, by wysłać propozycję</a> : <>
+          {!online && !profile.contact && <p className="hint">Ta oferta nie ma kanału kontaktu do ustalenia terminu.</p>}
+          <button type="submit" className="btn primary" disabled={pending || (!online && !profile.contact)}><Mail size={17} /> {online ? 'Wyślij propozycję terminu' : 'Otwórz propozycję w poczcie'}</button>
+        </>}
+      </form>
+      <aside className="panel content-card">
+        <h2>Podsumowanie</h2><div className="person"><PersonBadge profile={profile} /><div><strong>{profile.name}</strong><span>{profile.title}</span></div></div>
+        <dl className="facts"><dt>Dostępność</dt><dd>{profile.availability}</dd><dt>Miejscowość</dt><dd>{profile.city}</dd>
+          {date && time && <><dt>Proponowany termin</dt><dd>{date} · {time}</dd></>}</dl>
+      </aside>
+    </div>
+  </main>
+}
+
+export function SettingsPage({ theme, setTheme, cities, preferredCity, setPreferredCity, alerts, setAlerts }: {
+  theme: Theme; setTheme: (theme: Theme) => void; cities: string[]; preferredCity: string; setPreferredCity: (city: string) => void
+  alerts: { messages: boolean; bookings: boolean }; setAlerts: (alerts: { messages: boolean; bookings: boolean }) => void
+}) {
+  const { settings, setSetting, setHeadTrackingEnabled, openHeadCalibration, resetHeadCalibration } = useAccessibility()
+  return <main className="wrap subpage narrow">
+    <div className="page-heading"><h1>Ustawienia</h1><p>Dostosuj wygląd i domyślną miejscowość wyszukiwania.</p></div>
+    <section className="panel content-card" data-nav-key="1" data-nav-container="true">
+      <h2>Wygląd i motyw aplikacji</h2>
+      <div className="theme-grid">
+        {Object.entries(themes).map(([id, { name, description, icon: Icon }]) => <button key={id} type="button" className="panel theme-card" aria-pressed={theme === id} onClick={() => setTheme(id as Theme)}>
+          <span className="category-icon"><Icon size={20} /></span><strong>{name}</strong><small>{description}</small>
+        </button>)}
+      </div>
+    </section>
+    <section className="panel content-card" data-nav-key="2" data-nav-container="true">
+      <h2><Accessibility size={20} /> Czytelność i nawigacja</h2>
+      <div className="fields"><label>Wielkość tekstu<select value={settings.fontSize} onChange={event => setSetting('fontSize', event.target.value as typeof settings.fontSize)}>
+        <option value="sm">Mała</option><option value="md">Standardowa</option><option value="lg">Duża</option></select></label>
+        <label>Krój pisma<select value={settings.fontFamily} onChange={event => setSetting('fontFamily', event.target.value as typeof settings.fontFamily)}>
+          <option value="outfit">Outfit</option><option value="atkinson">Atkinson Hyperlegible</option><option value="serif">Szeryfowy</option></select></label></div>
+      <label className="check"><input type="checkbox" checked={settings.showNavNumbers} onChange={event => setSetting('showNavNumbers', event.target.checked)} /> Pokaż skróty numeryczne</label>
+      <p className="hint">Naciśnij numer sekcji, aby przejść do jej pierwszego elementu. Esc zwalnia pole tekstowe.</p>
+    </section>
+    <section className="panel content-card" data-nav-key="3" data-nav-container="true">
+      <h2><Camera size={20} /> Sterowanie ruchami głowy</h2>
+      <p>Potrzebna jest kamera i zgoda przeglądarki. Obraz jest przetwarzany na urządzeniu.</p>
+      <label className="check"><input type="checkbox" checked={settings.headTrackingEnabled} onChange={event => setHeadTrackingEnabled(event.target.checked)} /> Włącz gesty głowy</label>
+      <div className="fields"><label>Czułość<select value={settings.headTrackingSensitivity} onChange={event => setSetting('headTrackingSensitivity', event.target.value as typeof settings.headTrackingSensitivity)}>
+        <option value="low">Niska</option><option value="medium">Średnia</option><option value="high">Wysoka</option></select></label>
+        <label>Tempo reakcji<select value={settings.headGestureCalibration.speed} onChange={event => setSetting('headGestureCalibration', { ...settings.headGestureCalibration, speed: event.target.value as typeof settings.headGestureCalibration.speed })}>
+          <option value="fast">Szybkie</option><option value="normal">Standardowe</option><option value="calm">Spokojne</option></select></label></div>
+      <div className="form-actions"><button className="btn primary" onClick={openHeadCalibration}>Kalibruj gesty</button>
+        <button className="btn quiet" onClick={resetHeadCalibration}>Przywróć ustawienia gestów</button></div>
+      <p className="hint">{settings.headGestureCalibration.calibrated ? 'Kalibracja zapisana w tej przeglądarce.' : 'Kalibracja pomaga dostosować gesty do Twojego zakresu ruchu.'} Lewo/prawo zmienia zaznaczenie, dół wybiera, góra cofa.</p>
+    </section>
+    <section className="panel content-card" data-nav-key="4" data-nav-container="true">
+      <h2>Preferowana miejscowość</h2><p>Ustawienie zostanie zapisane w tej przeglądarce.</p>
+      <label className="city-field"><span>Miejscowość w czacie</span><select value={preferredCity} onChange={event => setPreferredCity(event.target.value)}>
+        <option value="">Wszystkie miejscowości</option>{cities.map(city => <option key={city}>{city}</option>)}
+      </select></label>
+    </section>
+    <section className="panel content-card" data-nav-key="5" data-nav-container="true">
+      <h2>Powiadomienia w aplikacji</h2>
+      <p className="hint">Włącz znacznik nowej aktywności przy zakładce Wiadomości.</p>
+      <label className="check"><input type="checkbox" checked={alerts.messages} onChange={event => setAlerts({ ...alerts, messages: event.target.checked })} /> Nowe wiadomości</label>
+      <label className="check"><input type="checkbox" checked={alerts.bookings} onChange={event => setAlerts({ ...alerts, bookings: event.target.checked })} /> Zmiany terminów</label>
+    </section>
+  </main>
+}
+
+export function MyOffersPage({ profiles, loading, error }: { profiles: Profile[]; loading: boolean; error: string }) {
+  return <div className="my-offers">
+    <section className="panel content-card" data-nav-key="1" data-nav-container="true">
+      <span className="category-icon"><UserRound size={23} /></span>
+      <div className="page-heading"><h1>Moje oferty</h1><p>Zarządzaj ofertami zapisanymi w lokalnej bazie.</p></div>
+      {loading && <p role="status">Wczytuję oferty…</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {!loading && !error && !profiles.length && <p>Nie dodano jeszcze żadnej oferty.</p>}
+      {profiles.length > 0 && <ul className="owned-list">{profiles.map(profile => <li key={profile.id}><a className="text-link" href={'/profil/' + profile.id}>{profile.title}</a>
+        <span className="pill">{profile.active ? 'Widoczna' : 'Ukryta'}</span><a className="btn quiet" href={'/edytuj-profil/' + profile.id}>Edytuj</a>
+      </li>)}</ul>}
+      <div className="form-actions"><a className="btn primary" href="/stworz-profil"><Plus size={18} /> Dodaj ofertę</a></div>
+    </section>
+  </div>
+}

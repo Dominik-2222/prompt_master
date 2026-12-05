@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, kinds, modes } from './catalog'
+import type { ChangeEvent } from 'react'
 import type { Draft, Kind, Mode, Profile, Suggestions } from './catalog'
 
 const empty: Draft = {
@@ -8,14 +9,15 @@ const empty: Draft = {
   description: '', contact: '', remote: false, active: true, tags: [], signals: [],
 }
 
-export function ProfileEditor({ profile, onCancel, onSave }: {
-  profile?: Profile; onCancel: () => void; onSave: (profile: Profile) => void
+export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
+  profile?: Profile; canImport: boolean; onCancel: () => void; onSave: (profile: Profile) => void
 }) {
   const [values, setValues] = useState<Draft>(profile || empty)
   const [tags, setTags] = useState(values.tags.join(', '))
   const [signals, setSignals] = useState(values.signals.join('\n'))
+  const [cv, setCv] = useState<Pick<Draft, 'title' | 'description' | 'city' | 'tags'> | null>(null)
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null)
-  const [pending, setPending] = useState<'ai' | 'save' | ''>('')
+  const [pending, setPending] = useState<'ai' | 'cv' | 'save' | ''>('')
   const [error, setError] = useState('')
   const update = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setValues(current => ({ ...current, [key]: value }))
@@ -43,13 +45,48 @@ export function ProfileEditor({ profile, onCancel, onSave }: {
     }
   }
 
+  async function importCv(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setError('')
+    if (file.size > 2_097_152) { setError('Plik CV może mieć do 2 MB.'); return }
+    setPending('cv')
+    try {
+      const upload = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+        reader.onerror = () => reject(new Error('Nie można odczytać CV.'))
+        reader.readAsDataURL(file)
+      })
+      const suggestion = await api<Pick<Draft, 'title' | 'description' | 'city' | 'tags'>>('cv', 'POST', { filename: file.name, content: upload })
+      setCv(suggestion)
+    } catch (issue) { setError((issue as Error).message) }
+    finally { setPending('') }
+  }
+
   return (
-    <main className="wrap subpage">
+    <main className="wrap subpage editor-page">
       <button className="back" onClick={onCancel}>← Wróć</button>
-      <h1>{profile ? 'Edytuj profil' : 'Podziel się z sąsiadami.'}</h1>
-      <p className="page-intro">Dodaj rzecz, umiejętność lub czas. Konkretny opis pomaga znaleźć osoby, które właśnie tego szukają.</p>
-      <form className="editor panel" onSubmit={submit}>
+      <div className="page-heading"><h1>{profile ? 'Edytuj profil' : 'Podziel się z sąsiadami.'}</h1>
+      <p className="page-intro">Dodaj rzecz, umiejętność lub czas. Konkretny opis pomaga znaleźć osoby, które właśnie tego szukają.</p></div>
+      <form className="editor panel" data-nav-key="1" data-nav-container="true" onSubmit={submit}>
         <fieldset disabled={Boolean(pending)}>
+          <h2>Dane podstawowe</h2>
+          {canImport && <div className="cv-import">
+            <label>Uzupełnij z CV <span className="hint">(PDF, DOCX lub TXT, do 2 MB)</span>
+              <input type="file" accept=".pdf,.docx,.txt" onChange={event => void importCv(event)} />
+            </label>
+            <p className="hint">Model wyszuka informacje do oferty. Zapiszesz dopiero to, co zaakceptujesz.</p>
+            {cv && <div className="suggestions">
+              <strong>{cv.title}</strong><p>{cv.description}</p><p>{[cv.city, ...cv.tags].filter(Boolean).join(' · ')}</p>
+              <button type="button" className="btn quiet" onClick={() => {
+                setValues(current => ({ ...current, kind: 'skill', mode: 'help', title: cv.title || current.title, city: cv.city || current.city, description: cv.description || current.description }))
+                setTags(cv.tags.join(', ')); setSuggestions(null); setCv(null)
+              }}>Użyj propozycji z CV</button>
+              <button type="button" className="text-button" onClick={() => setCv(null)}>Odrzuć propozycję</button>
+            </div>}
+          </div>}
           <div className="fields">
             <label>Imię lub nazwa <input required maxLength={60} value={values.name} onChange={event => update('name', event.target.value)} placeholder="np. Ola Krawiec" /></label>
             <label>Miejscowość <input required maxLength={60} value={values.city} onChange={event => update('city', event.target.value)} placeholder="np. Gdańsk" /></label>
@@ -91,7 +128,7 @@ export function ProfileEditor({ profile, onCancel, onSave }: {
           </div>
           <div className="form-actions"><button className="btn primary" type="submit">Zapisz profil</button><button type="button" className="btn quiet" onClick={onCancel}>Anuluj</button></div>
         </fieldset>
-        <p role="status">{pending === 'ai' ? 'Lokalny model analizuje opis…' : pending === 'save' ? 'Zapisuję profil…' : ''}</p>
+        <p role="status">{pending === 'ai' ? 'Lokalny model analizuje opis…' : pending === 'cv' ? 'Analizuję CV na tym urządzeniu…' : pending === 'save' ? 'Zapisuję profil…' : ''}</p>
         {error && <p className="error" role="alert">{error}</p>}
       </form>
     </main>

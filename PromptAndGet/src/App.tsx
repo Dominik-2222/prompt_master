@@ -1,53 +1,113 @@
+import { ArrowLeft, LogOut, Plus, Settings, Wrench } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, MouseEvent } from 'react'
-import { api, initials, kinds, modes, searchText } from './catalog'
+import type { MouseEvent } from 'react'
+import { AccessibilityProvider } from './accessibility'
+import { AuthPage, InboxPage, SavedProfiles } from './AccountPages'
+import { useCommunity } from './community'
+import { HeadTrackingController } from './components/HeadTrackingController'
+import { KeyboardNavigation } from './components/KeyboardNavigation'
+import { Marketplace } from './Marketplace'
+import { SupportPage } from './SupportPage'
+import { HomePage, ProfilePage, SearchPage } from './BrowsePages'
+import type { Turn } from './BrowsePages'
+import { api } from './catalog'
 import type { ChatResult, Kind, Profile } from './catalog'
 import { ProfileEditor } from './ProfileEditor'
+import { BookingPage, MyOffersPage, SettingsPage } from './UtilityPages'
+import type { Theme } from './UtilityPages'
 import './App.css'
 
-const examples = [
-  'Szukam wiertarki na weekend w Gdańsku',
-  'Kto pomoże mi z hamulcami w rowerze?',
-  'Chcę poćwiczyć angielski online',
-]
-const symbols = { thing: '↔', skill: '✳', time: '◷' }
-type Turn = { query: string; result?: ChatResult; error?: string }
-type Page = { view: 'home' } | { view: 'profile'; profile: Profile } | { view: 'edit'; profile?: Profile }
+const themeKey = 'promptandget-theme'
+const cityKey = 'promptandget-city'
+const alertKey = 'promptandget-alerts'
+function loadAlerts() {
+  const saved = localStorage.getItem(alertKey) || '11'
+  return { messages: saved[0] === '1', bookings: saved[1] === '1' }
+}
+const navItems = [['/', 'Katalog'], ['/szukaj', 'Szukaj z AI'], ['/uzywane', 'Używane'], ['/wiadomosci', 'Wiadomości'], ['/wsparcie', 'Pomoc i kontakt']]
+const getLocation = () => window.location.pathname + window.location.search + window.location.hash
 
-function ProfileCard({ profile, reason, open }: { profile: Profile; reason?: string; open: () => void }) {
-  return (
-    <article className={'offer ' + profile.kind}>
-      <div className="offer-top">
-        <span className="offer-kind"><span aria-hidden="true">{symbols[profile.kind]}</span> {kinds[profile.kind]}</span>
-        <span className="pill">{modes[profile.mode]}</span>
-      </div>
-      <h3>{profile.title}</h3>
-      <p className="offer-description">{reason || profile.description}</p>
-      <div className="person">
-        <span className="avatar" aria-hidden="true">{initials(profile.name)}</span>
-        <div><strong>{profile.name}</strong><span>{profile.city}{profile.remote && ' · online'}</span></div>
-      </div>
-      <button className="offer-link" onClick={open} aria-label={'Zobacz profil: ' + profile.title}>Zobacz profil <span aria-hidden="true">↗</span></button>
-    </article>
-  )
+function Brand() {
+  return <a className="brand" href="/"><span className="brand-icon"><Wrench size={19} /></span>PromptAndGet</a>
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>({ view: 'home' })
+  const community = useCommunity()
+  const [alerts, setAlerts] = useState(loadAlerts)
+  const [signoutError, setSignoutError] = useState('')
+  const [location, setLocation] = useState(getLocation)
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [loadError, setLoadError] = useState('')
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q')?.slice(0, 500) || '')
   const [keyword, setKeyword] = useState('')
-  const [city, setCity] = useState('')
+  const [preferredCity, setPreferredCity] = useState(() => localStorage.getItem(cityKey) || '')
+  const [city, setCity] = useState(preferredCity)
   const [remote, setRemote] = useState(false)
+  const [aiKind, setAiKind] = useState<Kind | ''>('')
   const [category, setCategory] = useState<Kind | ''>('')
   const [turns, setTurns] = useState<Turn[]>([])
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState('')
-  const chatInput = useRef<HTMLTextAreaElement>(null)
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem(themeKey)
+    return saved === 'light' || saved === 'dark' ? saved : 'system'
+  })
   const conversation = useRef<HTMLDivElement>(null)
+  const lastTurn = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const updateLocation = () => { setNotice(''); setLocation(getLocation()) }
+    window.addEventListener('popstate', updateLocation)
+    return () => window.removeEventListener('popstate', updateLocation)
+  }, [])
+
+  const url = new URL(location, window.location.origin)
+  const [route, id] = url.pathname.split('/').filter(Boolean)
+  const selected = profiles.find(profile => profile.id === id)
+  const active = profiles.filter(profile => profile.active)
+  const mine = profiles.filter(profile => profile.owned)
+  const cities = [...new Set(active.map(profile => profile.city))].sort((a, b) => a.localeCompare(b, 'pl'))
+  const searchCity = cities.includes(city) ? city : ''
+
+  const userId = community.user?.id
+  const incoming = community.workspace.messages.filter(message => message.sender_id !== userId).at(-1)?.id || ''
+  const bookingUpdates = community.workspace.bookings.filter(booking => booking.provider_id === userId || booking.status !== 'pending')
+    .map(booking => booking.id + ':' + booking.status).join(',')
+  const seenKey = 'promptandget-seen-' + userId
+  const unread = Boolean(userId && route !== 'wiadomosci' && (
+    alerts.messages && incoming && localStorage.getItem(seenKey + '-messages') !== incoming ||
+    alerts.bookings && bookingUpdates && localStorage.getItem(seenKey + '-bookings') !== bookingUpdates
+  ))
+
+  useEffect(() => {
+    localStorage.setItem(alertKey, Number(alerts.messages).toString() + Number(alerts.bookings).toString())
+  }, [alerts])
+
+  useEffect(() => {
+    if (userId && route === 'wiadomosci') {
+      localStorage.setItem(seenKey + '-messages', incoming)
+      localStorage.setItem(seenKey + '-bookings', bookingUpdates)
+    }
+  }, [incoming, bookingUpdates, route, seenKey, userId])
+
+  useEffect(() => {
+    const { hash } = new URL(location, window.location.origin)
+    const target = hash && document.getElementById(hash.slice(1))
+    if (target) target.scrollIntoView()
+    else window.scrollTo(0, 0)
+  }, [location])
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const update = () => document.documentElement.classList.toggle('dark', theme === 'dark' || theme === 'system' && media.matches)
+    document.documentElement.dataset.theme = theme
+    update()
+    media.addEventListener('change', update)
+    localStorage.setItem(themeKey, theme)
+    return () => media.removeEventListener('change', update)
+  }, [theme])
 
   useEffect(() => {
     let current = true
@@ -59,25 +119,34 @@ export default function App() {
       if (current) setLoading(false)
     })
     return () => { current = false }
-  }, [reload])
+  }, [reload, community.user?.id])
 
   useEffect(() => {
-    if (conversation.current) conversation.current.scrollTop = conversation.current.scrollHeight
+    const turn = conversation.current?.lastElementChild
+    if (turn instanceof HTMLDivElement && lastTurn.current !== turn) {
+      lastTurn.current = turn
+      if (turns.length > 1) turn.scrollIntoView({ block: 'nearest' })
+    }
   }, [turns])
 
-  const navigate = (next: Page, message = '') => {
+  function navigate(path: string, message = '') {
     setNotice(message)
-    setPage(next)
-    window.scrollTo({ top: 0 })
+    if (getLocation() !== path) {
+      window.history.pushState(null, '', path)
+      setLocation(getLocation())
+    }
   }
-  const active = profiles.filter(profile => profile.active)
-  const cities = [...new Set(active.map(profile => profile.city))].sort((a, b) => a.localeCompare(b, 'pl'))
-  const visible = active.filter(profile => (
-    (!category || category === profile.kind) &&
-    searchText([profile.title, profile.name, profile.city, profile.description, ...profile.tags, ...profile.signals]
-      .join(' ')).includes(searchText(keyword.trim()))
-  ))
-  const myProfiles = profiles.filter(profile => !profile.demo)
+
+  function handleLink(event: MouseEvent<HTMLDivElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return
+    const anchor = event.target.closest('a')
+    if (!anchor || anchor.target || anchor.hasAttribute('download')) return
+    const href = anchor.getAttribute('href')
+    if (!href?.startsWith('/') || href.startsWith('//')) return
+    event.preventDefault()
+    if (href === getLocation() && anchor.hash) document.getElementById(anchor.hash.slice(1))?.scrollIntoView()
+    else navigate(href)
+  }
 
   async function send(text: string) {
     const message = text.trim()
@@ -87,155 +156,106 @@ export default function App() {
     setPending(true)
     setTurns(current => [...current, { query: message }])
     try {
-      const result = await api<ChatResult>('chat', 'POST', { query: message, city, remote, history })
+      const result = await api<ChatResult>('chat', 'POST', { query: message, city: searchCity, remote, kind: aiKind, history })
       setTurns(current => [...current.slice(0, -1), { query: message, result }])
     } catch (issue) {
       setTurns(current => [...current.slice(0, -1), { query: message, error: (issue as Error).message }])
       setQuery(message)
-    } finally {
-      setPending(false)
-    }
-  }
-
-  function navigateToSection(event: MouseEvent<HTMLAnchorElement>) {
-    if (page.view === 'home') return
-    event.preventDefault()
-    const section = event.currentTarget.hash
-    navigate({ view: 'home' })
-    requestAnimationFrame(() => {
-      window.history.pushState(null, '', section)
-      document.getElementById(section.slice(1))?.scrollIntoView()
-    })
-  }
-
-  function submitChat(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    void send(query)
+    } finally { setPending(false) }
   }
 
   function saved(profile: Profile) {
     setProfiles(current => [profile, ...current.filter(item => item.id !== profile.id)])
-    navigate({ view: 'profile', profile }, 'Profil został zapisany.')
+    navigate('/profil/' + profile.id, 'Profil został zapisany.')
   }
 
-  return (
-    <>
-      <header className="site-header">
+  function changePreferredCity(value: string) {
+    setPreferredCity(value)
+    setCity(value)
+    localStorage.setItem(cityKey, value)
+  }
+
+  const isBooking = route === 'rezerwuj' && Boolean(selected)
+  let page
+  if (!route) {
+    page = <HomePage profiles={active} loading={loading} error={loadError} reload={() => { setLoading(true); setReload(current => current + 1) }}
+      query={query} setQuery={setQuery} keyword={keyword} setKeyword={setKeyword} category={category} setCategory={setCategory}
+      askAI={value => { navigate('/szukaj'); void send(value) }} />
+  } else if (route === 'szukaj') {
+    page = <SearchPage profiles={active} query={query} setQuery={setQuery} city={searchCity} setCity={setCity} remote={remote} setRemote={setRemote} kind={aiKind} setKind={setAiKind}
+      turns={turns} pending={pending} send={value => void send(value)} reset={() => { setTurns([]); setQuery('') }} conversation={conversation} />
+  } else if (route === 'profil' || route === 'fachowiec') {
+    if (selected) page = <ProfilePage key={selected.id} profile={selected} notice={notice} community={community} />
+  } else if (route === 'stworz-profil') {
+    page = community.user ? <ProfileEditor key="new" canImport onSave={saved} onCancel={() => navigate('/moje-oferty')} /> :
+      <main className="wrap subpage narrow"><section className="panel content-card"><h1>Dodaj ofertę</h1>
+        <p>Zaloguj się, by dodać ofertę i zarządzać wiadomościami.</p><div className="form-actions"><a className="btn primary" href="/logowanie?dalej=%2Fstworz-profil">Zaloguj się</a>
+          <a className="btn quiet" href="/rejestracja?dalej=%2Fstworz-profil">Utwórz konto</a></div></section></main>
+  } else if (route === 'edytuj-profil' && id) {
+    if (selected?.owned) page = <ProfileEditor key={id} canImport={Boolean(community.user)} profile={selected} onSave={saved} onCancel={() => navigate('/profil/' + id)} />
+  } else if (route === 'moje-oferty' || route === 'edytuj-profil') {
+    page = <main className="wrap subpage narrow"><MyOffersPage profiles={mine} loading={loading} error={loadError} />
+      {community.user && <SavedProfiles ids={community.workspace.bookmarks} profiles={profiles} />}</main>
+  } else if (route === 'logowanie' || route === 'rejestracja') {
+    const next = url.searchParams.get('dalej') || '/moje-oferty'
+    const destination = next.startsWith('/') && !next.startsWith('//') && !next.includes(String.fromCharCode(92))
+      && !Array.from(next).some(character => character.charCodeAt(0) < 32) ? next : '/moje-oferty'
+    page = <AuthPage key={route} register={route === 'rejestracja'} community={community} onSuccess={() => {
+      setLoading(true)
+      setProfiles([])
+      setReload(current => current + 1)
+      navigate(destination)
+    }} />
+  } else if (route === 'wiadomosci') {
+    page = <InboxPage key={community.user?.id || 'guest'} community={community} profiles={active}
+      profileId={url.searchParams.get('profil') || ''} customerId={url.searchParams.get('klient') || ''} />
+  } else if (route === 'wsparcie') {
+    page = <SupportPage community={community} selectedId={url.searchParams.get('zgloszenie') || ''} navigate={navigate} />
+  } else if (route === 'uzywane') {
+    page = <Marketplace community={community} itemId={id || ''} cartOpen={url.searchParams.get('koszyk') === '1'} navigate={navigate} />
+  } else if (route === 'rezerwuj') {
+    if (selected?.active) page = <BookingPage key={selected.id} profile={selected} community={community} />
+  } else if (route === 'ustawienia') {
+    page = <SettingsPage theme={theme} setTheme={setTheme} cities={cities} preferredCity={cities.includes(preferredCity) ? preferredCity : ''} setPreferredCity={changePreferredCity} alerts={alerts} setAlerts={setAlerts} />
+  }
+
+  return <AccessibilityProvider currentPath={location} navigate={navigate}><div className="app-shell" onClick={handleLink}>
+    <KeyboardNavigation />
+    <HeadTrackingController />
+    <header className="site-header" data-nav-key="0" data-nav-container="true">
+      {isBooking ? <div className="wrap header-inner focused-header"><a className="back" href={'/profil/' + id}><ArrowLeft size={17} /> Wróć do profilu</a><Brand /></div> :
         <div className="wrap header-inner">
-          <button className="brand" onClick={() => navigate({ view: 'home' })}><span aria-hidden="true">↻</span>PromptAndGet<span className="brand-dot">.</span></button>
+          <Brand />
           <nav aria-label="Nawigacja główna">
-            <a href="#szukaj" onClick={navigateToSection}>Dopasuj z AI</a>
-            <a href="#katalog" onClick={navigateToSection}>Katalog ofert</a>
+            {navItems.map(([path, label]) => <a key={path} href={path} aria-current={url.pathname === path ? 'page' : undefined}>{label}
+              {path === '/wiadomosci' && unread && <span className="alert-dot" role="img" aria-label="Nowa aktywność" />}</a>)}
           </nav>
-          <button className="btn primary" onClick={() => navigate({ view: 'edit' })}><span aria-hidden="true">＋</span> Dodaj ofertę</button>
-        </div>
-      </header>
-
-      {page.view === 'home' && <main>
-        <section className="hero wrap" aria-labelledby="main-title">
-          <div className="hero-copy">
-            <p className="eyebrow"><span aria-hidden="true">●</span> Sąsiedzkie dzielenie się</p>
-            <h1 id="main-title">Nie marnuj.<br /><em>Podaj dalej.</em></h1>
-            <p>Pożycz rzecz, napraw to, co już masz, albo wymień się umiejętnościami. Znajdź osobę, która może Ci pomóc.</p>
-            <div className="hero-actions">
-              <a className="btn primary" href="#szukaj" onClick={() => chatInput.current?.focus({ preventScroll: true })}>Znajdź pomoc <span aria-hidden="true">↘</span></a>
-              <a className="text-link" href="#katalog">Przejrzyj oferty <span aria-hidden="true">→</span></a>
-            </div>
+          <div className="header-actions">
+            <a className="btn quiet icon-btn" href="/ustawienia" aria-label="Ustawienia" aria-current={route === 'ustawienia' ? 'page' : undefined}><Settings size={19} /></a>
+            <a className="btn quiet header-add" href="/stworz-profil" aria-label="Dodaj ofertę"><Plus size={17} /><span>Dodaj ofertę</span></a>
+            {community.user ? <>
+              <a className="btn primary" href="/moje-oferty">Moje oferty</a>
+              <button className="btn quiet icon-btn" aria-label="Wyloguj" onClick={() => {
+                setSignoutError('')
+                void community.authenticate('logout').then(() => {
+                  setProfiles([])
+                  setLoading(true)
+                  setReload(current => current + 1)
+                  navigate('/')
+                }).catch(error => setSignoutError(error.message))
+              }}><LogOut size={18} /></button>
+            </> : <a className="btn primary" href="/logowanie">Zaloguj się</a>}
           </div>
-          <figure className="hero-photo">
-            <img src="/podaj-dalej.jpg" width="1320" height="880" alt="Dwie osoby przekazują sobie skrzynkę z narzędziami przy stole warsztatowym." fetchPriority="high" />
-          </figure>
-        </section>
-
-        <section className="wrap chat-section" id="szukaj" aria-labelledby="chat-title">
-          <div className="panel chat">
-            <div className="chat-heading">
-              <span className="chat-icon" aria-hidden="true">✦</span>
-              <div><h2 id="chat-title">Czego potrzebujesz?</h2><p>Opisz sytuację własnymi słowami. Asystent poszuka osób w lokalnym katalogu.</p></div>
-              {turns.length > 0 && <button className="reset" type="button" disabled={pending} onClick={() => { setTurns([]); setQuery(''); chatInput.current?.focus() }}>Nowa rozmowa</button>}
-            </div>
-            {turns.length > 0 && <div className="conversation" ref={conversation} role="log" aria-live="polite" aria-label="Rozmowa">
-              {turns.map((turn, index) => {
-                const matches = turn.result?.matches.flatMap(match => {
-                  const profile = active.find(item => item.id === match.id)
-                  return profile ? [{ profile, reason: match.reason }] : []
-                })
-                return <div className="turn" key={index}>
-                  <p className="bubble user-bubble">{turn.query}</p>
-                  {turn.error && <p className="error" role="alert">{turn.error}</p>}
-                  {!turn.error && !turn.result && <p className="bubble thinking">Szukam w lokalnych ofertach…</p>}
-                  {turn.result && (matches?.length ? <>
-                    <p className="bubble assistant-bubble">Znalazłem pasujące oferty. Na kartach zobaczysz, co łączy je z Twoją prośbą.</p>
-                    <div className="results">
-                      {matches.map(({ profile, reason }) => <ProfileCard key={profile.id} profile={profile} reason={reason} open={() => navigate({ view: 'profile', profile })} />)}
-                    </div>
-                  </> : <p className="bubble assistant-bubble">W katalogu nie ma pasującej oferty. Możesz doprecyzować, czego potrzebujesz, albo zmienić filtry.</p>)}
-                </div>
-              })}
-            </div>}
-            <form onSubmit={submitChat}>
-              <div className="composer">
-                <textarea ref={chatInput} disabled={pending} aria-label="Opisz, czego potrzebujesz" rows={2} maxLength={500} required value={query} onChange={event => setQuery(event.target.value)} placeholder="Np. potrzebuję pożyczyć wiertarkę na weekend w Gdańsku…" />
-                <button className="btn primary" disabled={pending || !query.trim()} type="submit">{pending ? 'Szukam…' : 'Szukaj z AI'} <span aria-hidden="true">↗</span></button>
-              </div>
-              <div className="chat-tools">
-                <label className="city-field"><span>Miejscowość</span><select value={city} onChange={event => setCity(event.target.value)}><option value="">Wszystkie</option>{cities.map(item => <option key={item}>{item}</option>)}</select></label>
-                <label className="check"><input type="checkbox" checked={remote} onChange={event => setRemote(event.target.checked)} /> Tylko online</label>
-              </div>
-            </form>
-            {!turns.length && <div className="examples">{examples.map(example => <button key={example} disabled={pending} onClick={() => void send(example)}>{example} <span aria-hidden="true">↗</span></button>)}</div>}
-          </div>
-        </section>
-
-        <section className="wrap catalogue" id="katalog" aria-labelledby="catalog-title">
-          <div className="section-head">
-            <div><p className="eyebrow"><span aria-hidden="true">●</span> Katalog społeczności</p><h2 id="catalog-title">Co możesz znaleźć?</h2></div>
-            <label className="catalog-search"><span aria-hidden="true">⌕</span><input aria-label="Szukaj w katalogu bez AI" value={keyword} onChange={event => setKeyword(event.target.value)} placeholder="Szukaj w katalogu" /></label>
-          </div>
-          <div className="category-bar" aria-label="Filtry katalogu">
-            <button aria-pressed={category === ''} onClick={() => setCategory('')}>Wszystkie</button>
-            {Object.entries(kinds).map(([kind, label]) => <button key={kind} aria-pressed={category === kind} onClick={() => setCategory(kind as Kind)}><span aria-hidden="true">{symbols[kind as Kind]}</span> {label}</button>)}
-          </div>
-          {loading && <p role="status">Wczytuję katalog…</p>}
-          {loadError && <p className="error" role="alert">{loadError} <button className="btn quiet" onClick={() => { setLoading(true); setReload(current => current + 1) }}>Odśwież katalog</button></p>}
-          {!loading && !loadError && (visible.length ? <div className="offer-grid">
-            {visible.map(profile => <ProfileCard key={profile.id} profile={profile} open={() => navigate({ view: 'profile', profile })} />)}
-          </div> : <p role="status" className="empty panel">Brak ofert dla tych filtrów.</p>)}
-          {myProfiles.length > 0 && <div className="my-profiles">
-            <h3>Twoje oferty w tej bazie</h3>
-            {myProfiles.map(profile => <button className="btn quiet" key={profile.id} onClick={() => navigate({ view: 'profile', profile })}>{profile.title}{!profile.active && ' · ukryta'}</button>)}
-          </div>}
-        </section>
-      </main>}
-
-      {page.view === 'profile' && <main className="wrap subpage">
-        <button className="back" onClick={() => navigate({ view: 'home' })}>← Wróć do katalogu i rozmowy</button>
-        <div className={'panel profile-page ' + page.profile.kind}>
-          <div className="offer-top"><span className="offer-kind">{symbols[page.profile.kind]} {kinds[page.profile.kind]}</span><span className="pill">{modes[page.profile.mode]}</span></div>
-          <h1>{page.profile.title}</h1>
-          <div className="person"><span className="avatar" aria-hidden="true">{initials(page.profile.name)}</span><div><strong>{page.profile.name}</strong><span>{page.profile.city}{page.profile.remote && ' · online'}</span></div></div>
-          <p className="profile-description">{page.profile.description}</p>
-          <dl><dt>Dostępność</dt><dd>{page.profile.availability}</dd>
-            {page.profile.signals.length > 0 && <><dt>Szczegóły</dt><dd>{page.profile.signals.join(' · ')}</dd></>}
-          </dl>
-          {page.profile.tags.length > 0 && <div className="tag-list">{page.profile.tags.map(tag => <span className="pill" key={tag}>{tag}</span>)}</div>}
-          <div className="form-actions">
-            {page.profile.contact && <a className="btn primary" href={`mailto:${page.profile.contact}?subject=${encodeURIComponent('PromptAndGet · ' + page.profile.title)}`}>Napisz e-mail ↗</a>}
-            {!page.profile.demo && <button className="btn quiet" onClick={() => navigate({ view: 'edit', profile: page.profile })}>Edytuj profil</button>}
-          </div>
-          {page.profile.demo && <p className="hint">Profil demonstracyjny z fikcyjnymi danymi.</p>}
-          {!page.profile.demo && !page.profile.contact && <p className="hint">Użytkownik nie udostępnił adresu e-mail.</p>}
-          {!page.profile.active && <p className="hint">Ta oferta jest ukryta w katalogu.</p>}
-          {notice && <p role="status" className="notice">{notice}</p>}
-        </div>
-      </main>}
-
-      {page.view === 'edit' && <ProfileEditor profile={page.profile} onSave={saved} onCancel={() => {
-        if (page.profile) navigate({ view: 'profile', profile: page.profile })
-        else navigate({ view: 'home' })
-      }} />}
-
-      <footer className="site-footer"><div className="wrap"><strong>PromptAndGet.</strong><span>Nie marnuj. Podaj dalej.</span></div></footer>
-    </>
-  )
+        </div>}
+    </header>
+    {signoutError && <p className="wrap error" role="alert">{signoutError}</p>}
+    {page || <main className="wrap subpage"><section className="panel content-card">
+      <h1>{loading ? 'Wczytuję profil…' : loadError || 'Nie znaleziono strony lub oferty.'}</h1>
+      <a className="text-link" href="/">Wróć na stronę główną</a>
+    </section></main>}
+    <footer className="site-footer" id="kontakt"><div className="wrap footer-inner">
+      <div><Brand /><p>Nie marnuj. Podaj dalej.</p></div>
+      <div><a href="/szukaj">Wyszukiwarka AI</a><a href="/stworz-profil">Dodaj ofertę</a><a href="/wsparcie">Pomoc</a><a href="/uzywane">Używane przedmioty</a><a href="/ustawienia">Ustawienia</a></div>
+    </div></footer>
+  </div></AccessibilityProvider>
 }
