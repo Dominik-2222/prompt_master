@@ -1,32 +1,9 @@
-# React + TypeScript + Vite
+# PromptAndGet
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+**Nie marnuj. Podaj dalej.** Lokalna aplikacja, która łączy osoby szukające pomocy z osobami oferującymi rzeczy, umiejętności lub czas. Użytkownik może przeglądać katalog, zapytać czat po polsku, otworzyć dopasowany profil i skontaktować się przez e-mail, jeśli został udostępniony.
 
-Currently, two official plugins are available:
+- [Instrukcja uruchomienia, schemat SQLite i testy](DOKUMENTACJA.md)
+- [Kontekst dla modeli LLM rozwijających projekt](LLM_CONTEXT.md)
+- [Plik flow do importu w Langflow](langflow/PromptAndGet.json)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Na tym komputerze działający flow jest dostępny pod adresem [PromptAndGet · lokalne dopasowanie](http://localhost:7860/flow/c425499a-7217-4e31-beb4-e97736f30a6d), a aplikacja pod adresem [localhost:5173](http://localhost:5173/).
