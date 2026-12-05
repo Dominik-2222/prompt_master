@@ -33,7 +33,7 @@ cd "/Users/dominikzuziak/Prompt Master/prompt_master/PromptAndGet"
 
 ## Pierwsze uruchomienie na innym komputerze
 
-Potrzebujesz Node.js zgodnego z wersją Vite w projekcie (na tym Macu sprawdzono Node 24), npm, Pythona 3.12 dla Langflow i Ollamy. Backend korzysta z biblioteki standardowej Pythona i SQLite z obsługą JSON. Opcjonalny import CV w PDF wymaga pakietu `pypdf` w środowisku lokalnego API.
+Potrzebujesz Node.js zgodnego z wersją Vite w projekcie (na tym Macu sprawdzono Node 24), npm, Pythona 3.12 dla Langflow i Ollamy. Backend korzysta z biblioteki standardowej Pythona i SQLite z obsługą JSON. Import CV w PDF wymaga pakietu `pypdf`, a zdjęcia i skany wymagają `Pillow`. Obsługa skanów PDF wymaga dodatkowo polecenia `pdftoppm` z pakietu Poppler w `PATH` lokalnego API.
 
 1. W folderze aplikacji wykonaj `npm ci`. Po uruchomieniu Ollamy pobierz modele.
 
@@ -47,7 +47,7 @@ Potrzebujesz Node.js zgodnego z wersją Vite w projekcie (na tym Macu sprawdzono
 
    ```sh
    python3.12 -m venv .venv
-   .venv/bin/python -m pip install 'langflow==1.13.5' pypdf
+   .venv/bin/python -m pip install 'langflow==1.13.5' pypdf Pillow
    ```
 
 3. Zaimportuj [PromptAndGet.json](langflow/PromptAndGet.json) na ekranie **Projects** w Langflow. W ustawieniach Langflow utwórz klucz API. Skopiuj `.env.example` do `.env.local`, uzupełnij `LANGFLOW_API_KEY` i ustaw `LANGFLOW_FLOW_ID` na identyfikator z końca URL zaimportowanego flow. Trzymaj klucz wyłącznie w lokalnej konfiguracji serwera. [Import flow w dokumentacji Langflow](https://docs.langflow.org/concepts-flows-import)
@@ -80,7 +80,7 @@ Flow ma cztery węzły. **Chat Input → SQLite · katalog ofert → Ollama · d
 
 ## Struktura SQLite
 
-Plik danych to `data/promptandget.sqlite3`. Definicje zawierają [schema.sql](local/schema.sql) i [migration_002.sql](local/migration_002.sql). Przy uruchomieniu API migracja przechodzi automatycznie z wersji 1 do 2 i zachowuje istniejące profile. Jeden rekord w tabeli `profiles` zawiera ofertę i nazwę osoby, która ją składa. Indeks `profiles_catalog` obejmuje aktywność, kategorię i miejscowość.
+Plik danych to `data/promptandget.sqlite3`. Definicje zawierają [schema.sql](local/schema.sql), [migration_002.sql](local/migration_002.sql) i [migration_003.sql](local/migration_003.sql). Lokalny serwer przy uruchomieniu doprowadza bazę do wersji 3 z zachowaniem istniejących profili, kont, zamówień i dostępności przedmiotów. Migracja odświeża tytuły, ceny i szczegóły sześciu demonstracyjnych przedmiotów oraz dodaje aliasy adresów z eksportu. Jeden rekord w tabeli `profiles` zawiera ofertę i nazwę osoby, która ją składa. Indeks `profiles_catalog` obejmuje aktywność, kategorię i miejscowość.
 
 | Kolumny | Znaczenie |
 |---|---|
@@ -98,7 +98,8 @@ Plik danych to `data/promptandget.sqlite3`. Definicje zawierają [schema.sql](lo
 | `bookmarks`, `messages` | Zapisane oferty i prywatne rozmowy uczestników |
 | `bookings`, `reviews` | Propozycje i statusy terminów oraz po jednej opinii po zakończonym spotkaniu |
 | `support_tickets`, `support_messages` | Zgłoszenia lokalne, dopiski i status zamknięcia |
-| `market_items`, `market_orders` | Sześć przedmiotów z eksportu, stan dostępności i historia zamówień demo |
+| `market_items`, `market_orders` | Sześć przedmiotów z eksportu, stan dostępności i zapis cen w chwili zamówienia demo |
+| `noter_searches` | Ostatnie 12 raportów NoterAI dla zalogowanego konta, z rozbiciem listy i identyfikatorami dopasowanych przedmiotów |
 
 W Terminalu możesz obejrzeć schemat i aktywne rekordy.
 
@@ -115,9 +116,15 @@ Jeśli nowy sygnał pasuje tylko do kilku ofert, wpisz go we wskazówkach, np. �
 
 - **Konta i oferty.** Zarejestruj lokalne konto e-mailem i hasłem. W **Moich ofertach** zobaczysz własne oferty i zapisane profile. Własną ofertę można ukryć bez usuwania z bazy.
 - **Wiadomości i terminy.** Otwórz ofertę przypisaną do konta, a potem wybierz **Napisz** albo **Zaproponuj termin**. Oferujący akceptuje propozycję i oznacza spotkanie jako zakończone. Klient może wtedy dodać opinię. Ustawienia powiadomień sterują znacznikiem nowych wiadomości i zmian terminów w nawigacji.
-- **Import CV.** Podczas tworzenia lub edycji oferty wybierz **Uzupełnij z CV** i plik PDF, DOCX lub TXT do 2 MB. Lokalna Ollama przygotuje propozycję tytułu, opisu, miejscowości i tagów. Plik i treść CV nie są zapisywane. Do katalogu trafiają tylko pola zatwierdzone i zapisane w formularzu.
+- **Import CV.** Podczas tworzenia lub edycji oferty wybierz **Uzupełnij z CV** i plik PDF, DOCX, TXT, MD, PNG, JPG lub WebP do 10 MB. Skan PDF jest analizowany na podstawie pierwszych trzech stron. Lokalna Ollama przygotuje propozycję tytułu, opisu, miejscowości i tagów. Plik i treść CV nie są zapisywane. Do katalogu trafiają tylko pola zatwierdzone i zapisane w formularzu.
 - **Rynek i pomoc.** Zakładka **Używane** zawiera filtry, sortowanie, szczegóły, koszyk i plikową bazę zamówień demo. Podstrona **Pomoc i kontakt** ma FAQ i pozwala zapisywać, uzupełniać oraz zamykać zgłoszenia przypisane do konta.
-- **Skróty i kamera.** W **Ustawieniach** możesz zmienić krój i rozmiar pisma, motyw oraz widoczność numerów. Naciśnij numer sekcji, aby przejść do jej pierwszego elementu, a Esc zwalnia pole tekstowe. Wybierz **Kalibruj gesty**, zezwól na kamerę i ustaw pozycję neutralną oraz cztery kierunki. Lewo i prawo zmieniają zaznaczenie, dół otwiera lub wybiera, góra cofa. Klawisz C ustawia pozycję neutralną. Kamera jest wyłączona po odświeżeniu i musi być włączona przez użytkownika. Klatki pozostają w przeglądarce. Oświetlenie i tło wpływają na rozpoznawanie ruchu.
+- **Skróty i kamera.** W **Ustawieniach** możesz zmienić krój i rozmiar pisma, motyw oraz widoczność numerów. Naciśnij numer sekcji, a potem numer wybranej kontrolki. W polu tekstowym cyfry nadal służą do pisania, a Esc zwalnia pole. Klawisz 0 lub Esc poza polem zamyka widok sekcji. Wybierz **Kalibruj gesty**, zezwól na kamerę i ustaw pozycję neutralną oraz cztery kierunki. Lewo i prawo zmieniają zaznaczenie, dół otwiera lub wybiera, góra cofa. Klawisz C ustawia pozycję neutralną. Kamera jest wyłączona po odświeżeniu i musi być włączona przez użytkownika. Klatki pozostają w przeglądarce. Oświetlenie i tło wpływają na rozpoznawanie ruchu.
+
+## NoterAI i rynek
+
+Otwórz **NoterAI** i wpisz do 12 pozycji. Możesz oddzielić je przecinkami, średnikami lub nowymi wierszami. Pozycje są pokazywane w kolejności z listy wraz z dostępnością, zakresem cen i filtrami. Wyniki otwierają dokładnie wskazane przedmioty w zakładce **Używane**. Koszyk jest wspólny dla obu ekranów. Wpisz np. „torbę, krzesło, tablicę, wkrętarkę”, aby sprawdzić, czy brakujące pozycje zachowują swoją kolejność.
+
+NoterAI wywołuje Qwen3.5 bezpośrednio w lokalnej Ollamie. API pobiera kandydatów z SQLite, kontroluje kolejność na podstawie fragmentów zapytania i sprawdza identyfikatory oraz aktualną dostępność. Ceny pochodzą z bazy. Konto zachowuje maksymalnie 12 ostatnich list, które można otworzyć ponownie w sekcji **Ostatnie listy**. Po ponownym otwarciu widok uwzględnia bieżące ceny i dostępność. Wyszukiwanie osób nadal przebiega przez Langflow. [Obsługa odpowiedzi JSON i obrazów w Ollamie](https://docs.ollama.com/capabilities/structured-outputs)
 
 ## Weryfikacja i diagnoza
 
@@ -126,6 +133,7 @@ npm run build
 npm run lint
 python3 local/check.py
 python3 local/check_community.py
+python3 local/check_noter.py
 curl -fsS http://localhost:5173/api/health
 ```
 

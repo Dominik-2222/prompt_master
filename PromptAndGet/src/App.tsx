@@ -1,5 +1,5 @@
 import { ArrowLeft, LogOut, Plus, Settings, Wrench } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { AccessibilityProvider } from './accessibility'
 import { AuthPage, InboxPage, SavedProfiles } from './AccountPages'
@@ -7,6 +7,9 @@ import { useCommunity } from './community'
 import { HeadTrackingController } from './components/HeadTrackingController'
 import { KeyboardNavigation } from './components/KeyboardNavigation'
 import { Marketplace } from './Marketplace'
+import { NoterPage } from './NoterPage'
+import { useCart } from './market'
+import type { NoterResult } from './market'
 import { SupportPage } from './SupportPage'
 import { HomePage, ProfilePage, SearchPage } from './BrowsePages'
 import type { Turn } from './BrowsePages'
@@ -24,7 +27,7 @@ function loadAlerts() {
   const saved = localStorage.getItem(alertKey) || '11'
   return { messages: saved[0] === '1', bookings: saved[1] === '1' }
 }
-const navItems = [['/', 'Katalog'], ['/szukaj', 'Szukaj z AI'], ['/uzywane', 'Używane'], ['/wiadomosci', 'Wiadomości'], ['/wsparcie', 'Pomoc i kontakt']]
+const navItems = [['/', 'Katalog'], ['/szukaj', 'Szukaj z AI'], ['/uzywane', 'Używane'], ['/noter-ai', 'NoterAI'], ['/wiadomosci', 'Wiadomości'], ['/wsparcie', 'Pomoc i kontakt']]
 const getLocation = () => window.location.pathname + window.location.search + window.location.hash
 
 function Brand() {
@@ -33,6 +36,8 @@ function Brand() {
 
 export default function App() {
   const community = useCommunity()
+  const cart = useCart()
+  const [noter, setNoter] = useState<NoterResult | null>(null)
   const [alerts, setAlerts] = useState(loadAlerts)
   const [signoutError, setSignoutError] = useState('')
   const [location, setLocation] = useState(getLocation)
@@ -40,7 +45,7 @@ export default function App() {
   const [loadError, setLoadError] = useState('')
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
-  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q')?.slice(0, 500) || '')
+  const [query, setQuery] = useState(() => window.location.pathname === '/szukaj' ? new URLSearchParams(window.location.search).get('q')?.slice(0, 500) || '' : '')
   const [keyword, setKeyword] = useState('')
   const [preferredCity, setPreferredCity] = useState(() => localStorage.getItem(cityKey) || '')
   const [city, setCity] = useState(preferredCity)
@@ -56,6 +61,7 @@ export default function App() {
   })
   const conversation = useRef<HTMLDivElement>(null)
   const lastTurn = useRef<HTMLDivElement>(null)
+  const lastLinkedQuery = useRef('')
 
   useEffect(() => {
     const updateLocation = () => { setNotice(''); setLocation(getLocation()) }
@@ -148,7 +154,7 @@ export default function App() {
     else navigate(href)
   }
 
-  async function send(text: string) {
+  const send = useCallback(async (text: string) => {
     const message = text.trim()
     if (!message || pending) return
     const history = turns.filter(turn => turn.result).slice(-3).map(turn => turn.query)
@@ -162,7 +168,17 @@ export default function App() {
       setTurns(current => [...current.slice(0, -1), { query: message, error: (issue as Error).message }])
       setQuery(message)
     } finally { setPending(false) }
-  }
+  }, [aiKind, pending, remote, searchCity, turns])
+
+  const linkedQuery = route === 'szukaj' ? (url.searchParams.get('q') || '').slice(0, 500).trim() : ''
+  useEffect(() => {
+    if (!linkedQuery || loading || pending || lastLinkedQuery.current === linkedQuery) return
+    const frame = window.requestAnimationFrame(() => {
+      lastLinkedQuery.current = linkedQuery
+      void send(linkedQuery)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [linkedQuery, loading, pending, send])
 
   function saved(profile: Profile) {
     setProfiles(current => [profile, ...current.filter(item => item.id !== profile.id)])
@@ -203,6 +219,7 @@ export default function App() {
     page = <AuthPage key={route} register={route === 'rejestracja'} community={community} onSuccess={() => {
       setLoading(true)
       setProfiles([])
+      setNoter(null)
       setReload(current => current + 1)
       navigate(destination)
     }} />
@@ -211,8 +228,16 @@ export default function App() {
       profileId={url.searchParams.get('profil') || ''} customerId={url.searchParams.get('klient') || ''} />
   } else if (route === 'wsparcie') {
     page = <SupportPage community={community} selectedId={url.searchParams.get('zgloszenie') || ''} navigate={navigate} />
+  } else if (route === 'noter-ai') {
+    page = <NoterPage key={userId || 'guest'} userId={userId} result={noter} setResult={setNoter} cart={cart} />
   } else if (route === 'uzywane') {
-    page = <Marketplace community={community} itemId={id || ''} cartOpen={url.searchParams.get('koszyk') === '1'} navigate={navigate} />
+    const params = url.searchParams
+    const query = params.get('q') || ''
+    const category = params.get('cat') || ''
+    const ids = params.get('oferty') || ''
+    page = <Marketplace key={JSON.stringify([query, category, ids])} community={community} itemId={id || params.get('item') || ''}
+      cartOpen={params.get('koszyk') === '1' || params.get('cart') === '1'} navigate={navigate} cart={cart}
+      initialQuery={query} initialCategory={category === 'rowery' ? 'sport' : category} matchedIds={ids.split(',').filter(Boolean)} />
   } else if (route === 'rezerwuj') {
     if (selected?.active) page = <BookingPage key={selected.id} profile={selected} community={community} />
   } else if (route === 'ustawienia') {
@@ -227,7 +252,7 @@ export default function App() {
         <div className="wrap header-inner">
           <Brand />
           <nav aria-label="Nawigacja główna">
-            {navItems.map(([path, label]) => <a key={path} href={path} aria-current={url.pathname === path ? 'page' : undefined}>{label}
+            {navItems.map(([path, label]) => <a key={path} href={path} aria-current={url.pathname === path || path === '/uzywane' && route === 'uzywane' ? 'page' : undefined}>{label}
               {path === '/wiadomosci' && unread && <span className="alert-dot" role="img" aria-label="Nowa aktywność" />}</a>)}
           </nav>
           <div className="header-actions">
@@ -239,6 +264,7 @@ export default function App() {
                 setSignoutError('')
                 void community.authenticate('logout').then(() => {
                   setProfiles([])
+                  setNoter(null)
                   setLoading(true)
                   setReload(current => current + 1)
                   navigate('/')
@@ -255,7 +281,7 @@ export default function App() {
     </section></main>}
     <footer className="site-footer" id="kontakt"><div className="wrap footer-inner">
       <div><Brand /><p>Nie marnuj. Podaj dalej.</p></div>
-      <div><a href="/szukaj">Wyszukiwarka AI</a><a href="/stworz-profil">Dodaj ofertę</a><a href="/wsparcie">Pomoc</a><a href="/uzywane">Używane przedmioty</a><a href="/ustawienia">Ustawienia</a></div>
+      <div><a href="/szukaj">Wyszukiwarka AI</a><a href="/stworz-profil">Dodaj ofertę</a><a href="/wsparcie">Pomoc</a><a href="/uzywane">Używane przedmioty</a><a href="/noter-ai">NoterAI</a><a href="/ustawienia">Ustawienia</a></div>
     </div></footer>
   </div></AccessibilityProvider>
 }

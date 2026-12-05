@@ -18,7 +18,7 @@ export type Ticket = {
 }
 export type Item = {
   id: string; title: string; category: string; condition: string; condition_note: string
-  price: number; city: string; seller: string; image: string; description: string; specs: string[]; available: number
+  price: number; export_id: string | null; city: string; seller: string; image: string; description: string; specs: string[]; available: number
 }
 export type Order = { id: string; items: Pick<Item, 'id' | 'title' | 'image' | 'price' | 'seller'>[]; subtotal: number; shipping: number; delivery: string; payment: string; created_at: string }
 type Workspace = { bookmarks: string[]; messages: Message[]; bookings: Booking[]; tickets: Ticket[]; orders: Order[] }

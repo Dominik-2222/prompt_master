@@ -86,7 +86,7 @@ export function SettingsPage({ theme, setTheme, cities, preferredCity, setPrefer
         <label>Krój pisma<select value={settings.fontFamily} onChange={event => setSetting('fontFamily', event.target.value as typeof settings.fontFamily)}>
           <option value="outfit">Outfit</option><option value="atkinson">Atkinson Hyperlegible</option><option value="serif">Szeryfowy</option></select></label></div>
       <label className="check"><input type="checkbox" checked={settings.showNavNumbers} onChange={event => setSetting('showNavNumbers', event.target.checked)} /> Pokaż skróty numeryczne</label>
-      <p className="hint">Naciśnij numer sekcji, aby przejść do jej pierwszego elementu. Esc zwalnia pole tekstowe.</p>
+      <p className="hint">Naciśnij numer sekcji, a potem numer jej przycisku lub pola. 0 lub Esc wraca do widoku ogólnego.</p>
     </section>
     <section className="panel content-card" data-nav-key="3" data-nav-container="true">
       <h2><Camera size={20} /> Sterowanie ruchami głowy</h2>

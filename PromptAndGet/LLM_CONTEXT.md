@@ -6,16 +6,17 @@ PromptAndGet realizuje hasło „Nie marnuj. Podaj dalej.”. Podstawowa ścież
 
 | Obszar | Pliki i odpowiedzialność |
 |---|---|
-| React | `src/App.tsx` obsługuje nawigację i stan danych. `src/BrowsePages.tsx` wyświetla katalog, czat i profil, a `src/UtilityPages.tsx` ustawienia i rezerwacje. `src/AccountPages.tsx`, `src/Marketplace.tsx` i `src/SupportPage.tsx` obsługują konta, rozmowy, rynek i zgłoszenia. `src/ProfileEditor.tsx` obsługuje tworzenie, edycję i akceptację sugestii. `src/catalog.ts` zawiera typy i klienta HTTP. |
-| Dane | `local/schema.sql`, `local/migration_002.sql`, `local/catalog.py` i `local/community.py`. `PRAGMA user_version=2` oznacza migrację z tabelami kont, rozmów, terminów, wsparcia i rynku. |
-| Lokalny HTTP | `local/server.py` obsługuje `/api/profiles`, `/api/chat`, `/api/enrich`, `/api/context` i `/api/health`. Konta i operacje prywatne obsługują `/api/auth/*`, `/api/session`, `/api/workspace` oraz endpointy zapisów. `/api/cv` przetwarza wybrany plik lokalnie. Vite kieruje `/api` do `127.0.0.1:8787`. |
-| Dostępność | `src/accessibility.tsx` obsługuje preferencje. `src/components/HeadTrackingController.tsx` i `HeadCalibrationModal.tsx` korzystają z lokalnego strumienia, a `KeyboardNavigation.tsx` mapuje numery do `data-nav-key`. |
+| React | `src/App.tsx` obsługuje nawigację i stan danych. `src/BrowsePages.tsx` wyświetla katalog, czat i profil, a `src/UtilityPages.tsx` ustawienia i rezerwacje. `src/AccountPages.tsx`, `src/Marketplace.tsx`, `src/NoterPage.tsx` i `src/SupportPage.tsx` obsługują konta, rozmowy, rynek, NoterAI i zgłoszenia. `src/ProfileEditor.tsx` obsługuje tworzenie, edycję i akceptację sugestii. `src/catalog.ts` zawiera typy i klienta HTTP. |
+| Dane | `local/schema.sql`, `local/migration_002.sql`, `local/migration_003.sql`, `local/catalog.py` i `local/community.py`. `PRAGMA user_version=3` oznacza wersję z historią NoterAI oraz aliasami produktów. |
+| Lokalny HTTP | `local/server.py` obsługuje `/api/profiles`, `/api/chat`, `/api/enrich`, `/api/context` i `/api/health`. Konta i operacje prywatne obsługują `/api/auth/*`, `/api/session`, `/api/workspace` oraz endpointy zapisów. `/api/cv` przetwarza wybrany plik lokalnie. `GET/POST /api/noter-ai` zwraca historię konta lub analizuje listę dla aktualnej bazy. Vite kieruje `/api` do `127.0.0.1:8787`. |
+| Dostępność | `src/accessibility.tsx` obsługuje preferencje. `src/components/HeadTrackingController.tsx` i `HeadCalibrationModal.tsx` korzystają z lokalnego strumienia, a `KeyboardNavigation.tsx` obsługuje globalne numery sekcji i numery wewnętrznych kontrolek. `src/navigation-controls.ts` udostępnia wspólną obsługę kontrolek obu trybom. |
 | Langflow | `langflow/retrieval.py` i `langflow/ranker.py` są źródłami dwóch węzłów własnych. `langflow/publish.py` buduje `langflow/PromptAndGet.json` i aktualizuje zainstalowany graf. |
 | Ollama | `qwen3.5:9b` dopasowuje i proponuje metadane. `qwen3-embedding:0.6b` oblicza wektory wyszukiwania. Model zapasowy to `qwen3:8b`. |
 
 ## Zasady nowych funkcji
 
 - Autoryzację opieraj na sesji HttpOnly i identyfikatorze właściciela. Klient nie ustala właściciela ani ceny. SQLite sprawdza uprawnienia i dostępność w tej samej transakcji co zapis.
+- NoterAI sprawdza identyfikatory, rzeczywistą dostępność i kolejność na podstawie tekstu wejściowego. Wyniki i koszyk używają trwałych identyfikatorów SQLite. Ceny pokazuj na podstawie danych rynku, a historię zamówień z jej własnych stawek z momentu zapisu.
 - Zamówienia pozostają symulacją. Zgłoszenia nie generują sztucznej odpowiedzi zespołu. Pliki CV i obraz kamery nie trafiają do bazy. Testy ścieżek z zapisem uruchamiaj na kopii bazy lub w osobnym katalogu.
 - Przy zmianie widoków zachowaj numerowane, niepowtarzalne sekcje oraz nawigację bez kamery. Testuj brak kamery, odmowę zgody i zatrzymanie strumienia po wyłączeniu.
 

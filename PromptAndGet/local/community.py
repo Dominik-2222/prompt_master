@@ -116,7 +116,7 @@ def workspace(user):
 def market():
     with database() as con:
         return [{**item, "specs": json.loads(item["specs"])} for item in rows(
-            con.execute("SELECT * FROM market_items ORDER BY rowid")
+            con.execute("SELECT * FROM market_items ORDER BY display_order IS NULL, display_order, rowid")
         )]
 
 

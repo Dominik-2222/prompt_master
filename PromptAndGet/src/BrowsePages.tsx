@@ -21,10 +21,10 @@ export function PersonBadge({ profile }: { profile: Profile }) {
   return <span className={'avatar ' + profile.kind} aria-hidden="true">{initials(profile.name)}</span>
 }
 
-export function ProfileCard({ profile, reason }: { profile: Profile; reason?: string }) {
+export function ProfileCard({ profile, reason, navKey }: { profile: Profile; reason?: string; navKey?: number }) {
   const Icon = categories[profile.kind].icon
   return (
-    <article className={'offer panel ' + profile.kind}>
+    <article className={'offer panel ' + profile.kind} data-nav-key={navKey} data-nav-container={navKey ? 'true' : undefined}>
       <div className="person">
         <PersonBadge profile={profile} />
         <div><h3>{profile.name}</h3><span><MapPin size={14} /> {profile.city}{profile.remote && ' · online'}</span></div>
@@ -101,7 +101,7 @@ export function HomePage({ profiles, loading, error, reload, query, setQuery, ke
     </section>
     <section className="wrap market-banner panel" data-nav-key="3" data-nav-container="true">
       <span className="category-icon"><ShoppingBag size={21} /></span><div><h2>Rzeczy z drugiej ręki</h2><p>Przejrzyj używany sprzęt i daj mu drugie życie.</p></div>
-      <a className="btn quiet" href="/uzywane">Zobacz przedmioty <ArrowRight size={17} /></a>
+      <div className="form-actions"><a className="btn quiet" href="/uzywane">Zobacz przedmioty</a><a className="btn primary" href="/noter-ai">Sprawdź listę <ArrowRight size={17} /></a></div>
     </section>
     <section className="wrap catalogue" id="katalog" aria-labelledby="catalog-title">
       <div className="section-head"><div><h2 id="catalog-title">Oferty społeczności</h2><p>Otwórz profil, aby zobaczyć szczegóły i dostępność.</p></div>
@@ -126,6 +126,10 @@ export function SearchPage({ profiles, query, setQuery, city, setCity, remote, s
   send: (value: string) => void; reset: () => void; conversation: RefObject<HTMLDivElement | null>
 }) {
   const cities = [...new Set(profiles.map(profile => profile.city))].sort((a, b) => a.localeCompare(b, 'pl'))
+  const results = turns.map(turn => turn.result?.matches.flatMap(match => {
+    const profile = profiles.find(item => item.id === match.id)
+    return profile ? [{ profile, reason: match.reason }] : []
+  }) || [])
   return <main className="wrap search-page subpage">
     <div className="page-heading"><h1>Wyszukiwanie z AI</h1><p>Opisz, czego potrzebujesz, albo doprecyzuj poprzednie pytanie.</p></div>
     <form onSubmit={event => { event.preventDefault(); send(query) }} role="search" className="search-bar ai-search" data-nav-key="1" data-nav-container="true">
@@ -142,18 +146,16 @@ export function SearchPage({ profiles, query, setQuery, city, setCity, remote, s
       <label className="city-field"><span>Miejscowość</span><select value={city} disabled={pending} onChange={event => setCity(event.target.value)}><option value="">Wszystkie</option>{cities.map(item => <option key={item}>{item}</option>)}</select></label>
       <label className="check"><input type="checkbox" checked={remote} disabled={pending} onChange={event => setRemote(event.target.checked)} /> Tylko online</label>
     </div>
-    {turns.length > 0 ? <div ref={conversation} className="conversation" data-nav-key="3" data-nav-container="true" role="log" aria-live="polite" aria-label="Rozmowa">
+    {turns.length > 0 ? <div ref={conversation} className="conversation" role="log" aria-live="polite" aria-label="Rozmowa">
       {turns.map((turn, index) => {
-        const matches = turn.result?.matches.flatMap(match => {
-          const profile = profiles.find(item => item.id === match.id)
-          return profile ? [{ profile, reason: match.reason }] : []
-        })
+        const matches = results[index]
+        const firstKey = 3 + results.slice(0, index).reduce((sum, items) => sum + items.length, 0)
         return <div className="turn" key={index}>
           <div className="turn-heading"><h2>Dopasowania</h2><p className="bubble user-bubble">{turn.query}</p></div>
           {turn.error && <p className="error" role="alert">{turn.error}</p>}
           {!turn.error && !turn.result && <p className="empty panel">Szukam w lokalnych ofertach…</p>}
           {turn.result && (matches?.length ? <div className="offer-grid">
-            {matches.map(({ profile, reason }) => <ProfileCard key={profile.id} profile={profile} reason={reason} />)}
+            {matches.map(({ profile, reason }, offset) => <ProfileCard key={profile.id} profile={profile} reason={reason} navKey={firstKey + offset} />)}
           </div> : <p className="empty panel">W katalogu nie ma pasującej oferty. Możesz doprecyzować potrzebę albo zmienić filtry.</p>)}
         </div>
       })}

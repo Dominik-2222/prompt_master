@@ -47,6 +47,14 @@ def initialize():
                    (id,title,category,condition,condition_note,price,city,seller,image,description,specs)
                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""", [*item[:10], json.dumps(item[10], ensure_ascii=False)])
             connection.execute("PRAGMA user_version = 2")
+        if version < 3:
+            apply_sql(connection, "migration_003.sql")
+            for position, item in enumerate(json.loads((ROOT / "market_v3.json").read_text()), 1):
+                connection.execute("""UPDATE market_items
+                   SET export_id=?, title=?, category=?, condition=?, condition_note=?, price=?,
+                       city=?, seller=?, description=?, specs=?, display_order=? WHERE id=?""",
+                   [*item[1:10], json.dumps(item[10], ensure_ascii=False), position, item[0]])
+            connection.execute("PRAGMA user_version = 3")
 
 
 def apply_sql(connection, filename):

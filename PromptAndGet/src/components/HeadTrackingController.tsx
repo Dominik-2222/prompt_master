@@ -1,4 +1,5 @@
 import { Settings, Video, VideoOff } from 'lucide-react';
+import { activateControl, navControls as getWindowControls, navSections as getOrderedNavElements } from '../navigation-controls';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAccessibility } from '../accessibility-context';
 import { HeadCalibrationModal, type LiveHeadSample } from './HeadCalibrationModal';
@@ -9,82 +10,10 @@ type GestureType = 'left' | 'right' | 'down' | 'up';
 const SAMPLE_W = 96;
 const SAMPLE_H = 72;
 
-const CONTROL_SELECTOR =
-  'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="radio"], [role="tab"], label[data-nav-file="true"]';
-
-function getOrderedNavElements(): HTMLElement[] {
-  const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-nav-key]')).filter(
-    (el) => !el.closest('[inert]') && el.getClientRects().length > 0,
-  );
-  return nodes.sort((a, b) => Number(a.dataset.navKey || '0') - Number(b.dataset.navKey || '0'));
-}
-
-function getWindowControls(container: HTMLElement): HTMLElement[] {
-  const all = Array.from(container.querySelectorAll<HTMLElement>(CONTROL_SELECTOR));
-  return all.filter((el) => {
-    if (el.classList.contains('sr-only')) return false;
-    if (el.closest('[inert]') || el.getClientRects().length === 0) return false;
-    if ((el as HTMLButtonElement | HTMLInputElement).disabled) return false;
-    if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') return false;
-    if (el.closest('[aria-hidden="true"]')) return false;
-    return true;
-  });
-}
-
 function clearGestureHighlight() {
   document.querySelectorAll<HTMLElement>('[data-gesture-selected="true"]').forEach((el) => {
     el.removeAttribute('data-gesture-selected');
   });
-}
-
-function cycleSelectElement(selectEl: HTMLSelectElement) {
-  if (selectEl.options.length === 0) return;
-  const options = Array.from(selectEl.options).filter(option => !option.disabled && !option.closest('optgroup:disabled'));
-  if (!options.length) return;
-  const nextIndex = (options.findIndex(option => option.value === selectEl.value) + 1) % options.length;
-  const nextValue = options[nextIndex].value;
-  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-  if (setter) {
-    setter.call(selectEl, nextValue);
-  } else {
-    selectEl.value = nextValue;
-  }
-  selectEl.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
-function activateControl(el: HTMLElement) {
-  if (el instanceof HTMLSelectElement) {
-    el.focus();
-    const withPicker = el as HTMLSelectElement & { showPicker?: () => void };
-    if (typeof withPicker.showPicker === 'function') {
-      try {
-        withPicker.showPicker();
-        return;
-      } catch {
-        // Browsers often block showPicker without direct mouse/key activation; fall back to cycling option cleanly
-      }
-    }
-    cycleSelectElement(el);
-    return;
-  }
-
-  if (
-    el instanceof HTMLInputElement &&
-    el.type !== 'checkbox' &&
-    el.type !== 'radio' &&
-    el.type !== 'submit' &&
-    el.type !== 'button'
-  ) {
-    el.focus();
-    return;
-  }
-
-  if (el instanceof HTMLTextAreaElement) {
-    el.focus();
-    return;
-  }
-
-  el.click();
 }
 
 export function HeadTrackingController() {

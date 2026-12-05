@@ -1,0 +1,110 @@
+[
+  [
+    "wkretarka-dewalt-18v",
+    "used-drill-dewalt",
+    "Wiertarko-wkrętarka akumulatorowa DeWalt 20V XR z walizką",
+    "narzedzia",
+    "bardzo-dobry",
+    "W pełni sprawna, akumulator 5.0 Ah trzyma jak nowy, używana przy jednym remoncie mieszkania.",
+    49000,
+    "Kraków, Krowodrza",
+    "Jan Kowalski",
+    "Bezszczotkowa wiertarko-wkrętarka z udarem, oryginalną walizką TSTAK oraz akumulatorem 20V 5.0Ah. Gotowa do pracy od razu po wyjęciu z pudełka.",
+    [
+      "Napięcie: 20V XR Li-Ion (akumulator 5.0 Ah w zestawie)",
+      "Silnik bezszczotkowy, 2 biegi i funkcja udaru",
+      "Metalowy uchwyt samozaciskowy 13 mm",
+      "W zestawie oryginalna walizka systemowa"
+    ]
+  ],
+  [
+    "krzeslo-debowe-skandynawskie",
+    "used-oak-chair",
+    "Dębowe krzesło tapicerowane w stylu skandynawskim",
+    "meble",
+    "jak-nowy",
+    "Brak rys na drewnie, tkanina bez plam, stało w gabinecie gościnnym.",
+    38000,
+    "Kraków, Podgórze",
+    "Anna Zielińska",
+    "Solidne krzesło z litego drewna dębowego z profilowanym oparciem i podłokietnikami oraz siedziskiem z plecionej tkaniny w kolorze szarym.",
+    [
+      "Materiał stelaża: lite drewno dębowe olejowane",
+      "Siedzisko: wytrzymała tkanina tapicerska o drobnym splocie",
+      "Wysokość całkowita: 78 cm, szerokość: 56 cm",
+      "Stan konstrukcji: stabilna, bez luzów na łączeniach"
+    ]
+  ],
+  [
+    "monitor-27-qhd-ips",
+    "used-monitor-27",
+    "Monitor IPS 27\" QHD 2560×1440 z aluminiową podstawą",
+    "elektronika",
+    "jak-nowy",
+    "Zero bad pixeli, matryca równomiernie podświetlona, kabel HDMI i DisplayPort w komplecie.",
+    62000,
+    "Kraków, Bronowice",
+    "Łukasz Grabowski",
+    "Cienkoramkowy monitor 27 cali o rozdzielczości QHD idealny do pracy biurowej, programowania i obróbki zdjęć. Matowa powłoka antyrefleksyjna.",
+    [
+      "Przekątna i matryca: 27 cali IPS, 2560 × 1440 px",
+      "Odświeżanie: 75 Hz, czas reakcji 4 ms",
+      "Złącza: HDMI, DisplayPort, wyjście audio",
+      "W zestawie przewód zasilający i HDMI"
+    ]
+  ],
+  [
+    "ekspres-kolbowy-stal",
+    "used-espresso-machine",
+    "Kolbowy ekspres do kawy ze stali nierdzewnej + tamper",
+    "agd",
+    "bardzo-dobry",
+    "Regularnie odkamieniany, wymieniona uszczelka grupy w zeszłym miesiącu.",
+    89000,
+    "Kraków, Grzegórzki",
+    "Marek Nowak",
+    "Klasyczny ekspres kolbowy z obudową ze stali szczotkowanej, manometrem ciśnienia ekstrakcji i dyszą do spieniania mleka. W komplecie kolba z drewnianą rączką i tamper.",
+    [
+      "Obudowa: stal nierdzewna z analogowym manometrem",
+      "Portafilter 58 mm z drewnianym uchwytem",
+      "Dysza pary ze stali nierdzewnej do latte i cappuccino",
+      "W zestawie tamper oraz mata baristy z litego drewna"
+    ]
+  ],
+  [
+    "rower-miejski-oliwkowy-28",
+    "used-city-bicycle",
+    "Rower miejski i trekkingowy oliwkowy rama L z bagażnikami",
+    "sport",
+    "bardzo-dobry",
+    "Po świeżym przeglądzie przedsezonowym: wyregulowane przerzutki i hamulce tarczowe.",
+    115000,
+    "Kraków, Stare Miasto",
+    "Tomasz Zieliński",
+    "Wygodny rower miejski na kołach 28 cali z lekką ramą aluminiową, skórzanym siodełkiem, pełnymi błotnikami oraz przednim i tylnym bagażnikiem z torbą.",
+    [
+      "Rama: aluminiowa rozmiar L (wzrost 175–188 cm)",
+      "Hamulce: tarczowe mechaniczne przód i tył",
+      "Napęd: 8-biegowy, płynna zmiana przełożeń",
+      "Wyposażenie: błotniki, stopka, dwa bagażniki i torba frontowa"
+    ]
+  ],
+  [
+    "lampa-kreslarska-mosiadz",
+    "used-brass-lamp",
+    "Mosiężna lampa biurkowa przegubowa z przewodem w oplocie",
+    "oswietlenie",
+    "dobry",
+    "Delikatna naturalna patyna na mosiądzu, przełącznik na kablu działa bez zarzutu.",
+    24000,
+    "Kraków, Nowa Huta",
+    "Piotr Kamiński",
+    "Stylowa lampa warsztatowo-biurkowa wykonana ze szczotkowanego mosiądzu z trzema punktami regulacji nachylenia klosza i czarnym przewodem w tekstylnym oplocie.",
+    [
+      "Materiał: mosiądz szczotkowany, stabilna ciężka podstawa",
+      "Gwint żarówki: standardowy E27 (żarówka LED w zestawie)",
+      "Długość przewodu w oplocie: 1,8 m z wyłącznikiem",
+      "Regulowane przeguby z pokrętłami zaciskowymi"
+    ]
+  ]
+]

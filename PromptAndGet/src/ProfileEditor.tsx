@@ -50,7 +50,7 @@ export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
     event.target.value = ''
     if (!file) return
     setError('')
-    if (file.size > 2_097_152) { setError('Plik CV może mieć do 2 MB.'); return }
+    if (file.size > 10 * 1024 * 1024) { setError('Plik CV może mieć do 10 MB.'); return }
     setPending('cv')
     try {
       const upload = await new Promise<string>((resolve, reject) => {
@@ -74,8 +74,8 @@ export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
         <fieldset disabled={Boolean(pending)}>
           <h2>Dane podstawowe</h2>
           {canImport && <div className="cv-import">
-            <label>Uzupełnij z CV <span className="hint">(PDF, DOCX lub TXT, do 2 MB)</span>
-              <input type="file" accept=".pdf,.docx,.txt" onChange={event => void importCv(event)} />
+            <label>Uzupełnij z CV <span className="hint">(PDF, DOCX, TXT, MD, PNG, JPG lub WebP, do 10 MB)</span>
+              <input type="file" accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp" onChange={event => void importCv(event)} />
             </label>
             <p className="hint">Model wyszuka informacje do oferty. Zapiszesz dopiero to, co zaakceptujesz.</p>
             {cv && <div className="suggestions">

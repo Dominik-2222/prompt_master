@@ -10,7 +10,7 @@ const topics = {
 }
 const faq = [
   ['Jak włączyć sterowanie głową?', 'W Ustawieniach włącz gesty głowy, zezwól przeglądarce na dostęp do kamery i wykonaj kalibrację. Ruch w dół otwiera okno lub uruchamia zaznaczony element, ruch w górę cofa, a lewo i prawo zmienia zaznaczenie.'],
-  ['Jak korzystać ze skrótów numerycznych?', 'Naciśnij numer widoczny przy sekcji. Skróty działają poza edytowanymi polami. Klawisz Esc pozwala wyjść z pola.'],
+  ['Jak korzystać ze skrótów numerycznych?', 'Naciśnij numer sekcji, a potem numer wybranego przycisku lub pola. 0 wraca do widoku ogólnego. Esc zwalnia edytowane pole.'],
   ['Kiedy termin jest potwierdzony?', 'W Wiadomościach otwórz sekcję Moje terminy. Oferujący musi zaakceptować propozycję, żeby termin miał status Potwierdzona.'],
   ['Czy zakup pobierze pieniądze?', 'Rynek to wersja demonstracyjna. Zamówienia zapisują się w lokalnej bazie, bez obciążenia i bez wysyłki.'],
 ]
