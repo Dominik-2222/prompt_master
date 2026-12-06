@@ -1,7 +1,7 @@
-import { ArrowLeft, Bookmark, CalendarDays, Mail, MessageSquare, UserRound } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Mail, MessageSquare, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { PersonBadge, ProfileCard } from './BrowsePages'
+import { PersonBadge } from './BrowsePages'
 import { bookingLabels } from './community'
 import type { Booking, Community, Message } from './community'
 import type { Profile } from './catalog'
@@ -92,7 +92,7 @@ export function InboxPage({ community, profiles, profileId, customerId }: {
       </aside>
       {(canSend || emailContact) ? <section className="inbox-main" data-nav-key="2" data-nav-container="true">
         <div className="section-head"><div><h2>{existing ? displayName(existing) : profile?.name}</h2><p>{existing?.title || profile?.title}</p></div>
-          {profile && <a className="text-link" href={'/profil/' + profile.id}>Zobacz profil</a>}</div>
+          {profile && <a className="text-link" href={'/fachowiec/' + profile.id}>Zobacz profil</a>}</div>
         {canSend && <div className="message-log" role="log" aria-label="Treść rozmowy">
           {messages.filter(entry => entry.profile_id + ':' + entry.customer_id === ownKey).map(entry => <p key={entry.id} className={entry.sender_id === user?.id ? 'mine' : ''}>
             <strong>{entry.sender_id === user?.id ? 'Ty' : displayName(entry)}</strong>{entry.body}</p>)}
@@ -104,7 +104,7 @@ export function InboxPage({ community, profiles, profileId, customerId }: {
       </section> : <section className="inbox-main inbox-empty" data-nav-key="2" data-nav-container="true">
         <span className="category-icon"><MessageSquare size={25} /></span>
         <h2>{user ? 'Wybierz rozmowę lub kontakt' : 'Zaloguj się, by rozpocząć rozmowę'}</h2>
-        <a className="btn quiet" href={user ? '/#katalog' : '/logowanie'}>{user ? 'Przejrzyj oferty' : 'Zaloguj się'}</a>
+        <a className="btn quiet" href={user ? '/szukaj' : '/logowanie'}>{user ? 'Przejrzyj oferty' : 'Zaloguj się'}</a>
       </section>}
     </div>
     {user && <section className="panel content-card" data-nav-key="3" data-nav-container="true">
@@ -130,7 +130,7 @@ export function BookingRow({ booking, community }: { booking: Booking; community
   return <article className="booking-row">
     <div className="section-head"><div><strong>{booking.title}</strong><p>{booking.date} · {booking.time} · {customer ? booking.provider_name : booking.customer_name}</p></div>
       <span className="pill">{bookingLabels[booking.status]}</span></div>
-    {booking.note && <p>{booking.note}</p>}
+    {booking.service_name && <p>{booking.service_name}</p>}{booking.address && <p>{booking.address}</p>}{booking.note && <p>{booking.note}</p>}
     <div className="form-actions">
       {!customer && booking.status === 'pending' && <><button className="btn primary" disabled={pending} onClick={() => changeStatus('accepted')}>Potwierdź</button>
         <button className="btn quiet" disabled={pending} onClick={() => changeStatus('declined')}>Odrzuć</button></>}
@@ -149,12 +149,4 @@ export function BookingRow({ booking, community }: { booking: Booking; community
     </form>}
     {error && <p className="error" role="alert">{error}</p>}
   </article>
-}
-
-export function SavedProfiles({ profiles, ids }: { profiles: Profile[]; ids: string[] }) {
-  const saved = profiles.filter(profile => profile.active && ids.includes(profile.id))
-  return <section className="panel content-card" data-nav-key="2" data-nav-container="true">
-    <h2><Bookmark size={20} /> Zapisane profile</h2>
-    {saved.length ? <div className="offer-grid">{saved.map(profile => <ProfileCard key={profile.id} profile={profile} />)}</div> : <p>Profile zapisane podczas przeglądania trafią tutaj.</p>}
-  </section>
 }

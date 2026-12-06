@@ -70,7 +70,7 @@ flowchart LR
 
 Flow ma cztery węzły. **Chat Input → SQLite · katalog ofert → Ollama · dopasowanie i tagi → Chat Output**.
 
-1. React wysyła pytanie, opcjonalne filtry kategorii, branży, miejscowości i pracy online oraz do trzech poprzednich wiadomości użytkownika. API wywołuje flow z kluczem przechowywanym po stronie serwera.
+1. React wysyła pytanie, opcjonalne filtry kategorii, branży, miejscowości i pracy online. Każde wyszukiwanie w interfejsie jest niezależne. API wywołuje flow z kluczem przechowywanym po stronie serwera.
 2. Węzeł katalogu pobiera przez lokalne API aktywne rekordy z SQLite i stosuje wybrane filtry. Qwen3 Embedding oblicza podobieństwo semantyczne tekstu. Zgodność słów lekko podnosi wynik. Do modelu trafia maksymalnie osiem kandydatur.
 3. Qwen3.5 wybiera do trzech pasujących ofert w zwykłym wyszukiwaniu albo zwraca pustą listę. Przy szerokim projekcie remontowym może pokazać do 16 ofert, z uzupełnieniem na podstawie branż, miejscowości i dostępnych wpisów w katalogu. Kod sprawdza identyfikatory oraz pochodzenie cytatu. Rezerwowy `qwen3:8b` uruchamia się, gdy Ollama zgłosi brak głównego modelu. Jeśli zawiedzie sam model embeddingowy, ranking wstępny użyje słów kluczowych, a końcową decyzję nadal podejmuje model językowy.
 4. React łączy identyfikatory z katalogiem i pokazuje osoby, opcje kontaktu i warunki. Oferty przypisane do konta obsługują trwałe rozmowy i propozycje terminów w aplikacji. Starsze oferty mogą nadal korzystać z publicznego e-maila. Wiadomości w czacie utrzymuje bieżąca karta przeglądarki. Flow ma wyłączone zapisywanie wiadomości w węzłach wejścia i wyjścia.
@@ -80,7 +80,7 @@ Flow ma cztery węzły. **Chat Input → SQLite · katalog ofert → Ollama · d
 
 ## Struktura SQLite
 
-Plik danych to `data/promptandget.sqlite3`. Definicje zawierają [schema.sql](local/schema.sql), [migration_002.sql](local/migration_002.sql), [migration_003.sql](local/migration_003.sql) i [migration_004.sql](local/migration_004.sql). Lokalny serwer przy uruchomieniu doprowadza bazę do wersji 4 z zachowaniem istniejących profili, kont, zamówień i dostępności przedmiotów. Migracja odświeża tytuły, ceny i szczegóły sześciu demonstracyjnych przedmiotów oraz dodaje aliasy adresów z eksportu. W wersji 4 dochodzą branże, przykładowe oferty remontowe i zlecenia demonstracyjne. Jeden rekord w tabeli `profiles` zawiera ofertę i nazwę osoby, która ją składa. Indeks `profiles_catalog` obejmuje aktywność, kategorię i miejscowość.
+Plik danych to `data/promptandget.sqlite3`. Definicje zawierają [schema.sql](local/schema.sql), [migration_002.sql](local/migration_002.sql), [migration_003.sql](local/migration_003.sql), [migration_004.sql](local/migration_004.sql), [migration_005.sql](local/migration_005.sql), [migration_006.sql](local/migration_006.sql) i [migration_007.sql](local/migration_007.sql). Lokalny serwer przy uruchomieniu doprowadza bazę do wersji 7 z zachowaniem istniejących profili, kont, zamówień i dostępności przedmiotów. Migracja odświeża tytuły, ceny i szczegóły sześciu demonstracyjnych przedmiotów oraz dodaje aliasy adresów z eksportu. Najnowsze migracje zapisują cennik, adres i wybraną usługę wizyty oraz dane terminów demonstracyjnych z eksportu. Jeden rekord w tabeli `profiles` zawiera ofertę i nazwę osoby, która ją składa. Indeks `profiles_catalog` obejmuje aktywność, kategorię i miejscowość.
 
 | Kolumny | Znaczenie |
 |---|---|
@@ -89,6 +89,7 @@ Plik danych to `data/promptandget.sqlite3`. Definicje zawierają [schema.sql](lo
 | `city`, `availability`, `remote` | Miejscowość, opis dostępności i możliwość spotkania online |
 | `description`, `contact` | Opis oferty i opcjonalny publiczny e-mail. Osobne pole e-mail jest pomijane w danych dla modelu |
 | `tags_json`, `signals_json` | Listy do sześciu tagów i sześciu wskazówek. Przykład to `["HDMI","monitor"]` i `["24 cale","przewód w zestawie"]` |
+| `services_json`, `experience_years`, `demo_meta_json` | Cennik w groszach, opcjonalne lata doświadczenia i oznaczone dane demonstracyjne |
 | `active`, `demo`, `updated_at` | Widoczność, oznaczenie danych demonstracyjnych i data modyfikacji w UTC |
 | `owner_id` | Konto właściciela nowej oferty. Starsze profile zachowują dotychczasowe zasady edycji lokalnej |
 
@@ -97,7 +98,7 @@ Plik danych to `data/promptandget.sqlite3`. Definicje zawierają [schema.sql](lo
 | `accounts`, `sessions` | Konta lokalne, solone skróty haseł i skróty tokenów sesji |
 | `bookmarks`, `messages` | Zapisane oferty i prywatne rozmowy uczestników |
 | `bookings`, `reviews` | Propozycje i statusy terminów oraz po jednej opinii po zakończonym spotkaniu |
-| `support_tickets`, `support_messages` | Zgłoszenia lokalne, dopiski i status zamknięcia |
+| `archived_support_tickets`, `archived_support_messages` | Dane historyczne zachowane w bazie bez dostępu w aplikacji |
 | `market_items`, `market_orders` | Sześć przedmiotów z eksportu, stan dostępności i zapis cen w chwili zamówienia demo |
 | `demo_hires` | Zlecenia demonstracyjne, status, termin symulacji rezygnacji, zastępstwo i ocena |
 | `noter_searches` | Ostatnie 12 raportów NoterAI dla zalogowanego konta, z rozbiciem listy i identyfikatorami dopasowanych przedmiotów |
@@ -118,7 +119,7 @@ Jeśli nowy sygnał pasuje tylko do kilku ofert, wpisz go we wskazówkach, np. �
 - **Konta i oferty.** Zarejestruj lokalne konto e-mailem i hasłem. W **Moich ofertach** zobaczysz własne oferty i zapisane profile. Własną ofertę można ukryć bez usuwania z bazy.
 - **Wiadomości i terminy.** Otwórz ofertę przypisaną do konta, a potem wybierz **Napisz** albo **Zaproponuj termin**. Oferujący akceptuje propozycję i oznacza spotkanie jako zakończone. Klient może wtedy dodać opinię. Ustawienia powiadomień sterują znacznikiem nowych wiadomości i zmian terminów w nawigacji.
 - **Import CV.** Podczas tworzenia lub edycji oferty wybierz **Uzupełnij z CV** i plik PDF, DOCX, TXT, MD, PNG, JPG lub WebP do 10 MB. Skan PDF jest analizowany na podstawie pierwszych trzech stron. Lokalna Ollama przygotuje propozycję tytułu, opisu, miejscowości i tagów. Plik i treść CV nie są zapisywane. Do katalogu trafiają tylko pola zatwierdzone i zapisane w formularzu.
-- **Rynek i pomoc.** Zakładka **Używane** zawiera filtry, sortowanie, szczegóły, koszyk i plikową bazę zamówień demo. Podstrona **Pomoc i kontakt** ma FAQ i pozwala zapisywać, uzupełniać oraz zamykać zgłoszenia przypisane do konta.
+- **Rynek.** Zakładka **Używane** zawiera filtry, sortowanie, szczegóły, koszyk i historię zamówień demo.
 - **Skróty i kamera.** W **Ustawieniach** możesz zmienić krój i rozmiar pisma, motyw oraz widoczność numerów. Naciśnij numer sekcji, a potem numer wybranej kontrolki. W polu tekstowym cyfry nadal służą do pisania, a Esc zwalnia pole. Klawisz 0 lub Esc poza polem zamyka widok sekcji. Wybierz **Kalibruj gesty**, zezwól na kamerę i ustaw pozycję neutralną oraz cztery kierunki. Lewo i prawo zmieniają zaznaczenie, dół otwiera lub wybiera, góra cofa. Klawisz C ustawia pozycję neutralną. Kamera jest wyłączona po odświeżeniu i musi być włączona przez użytkownika. Klatki pozostają w przeglądarce. Oświetlenie i tło wpływają na rozpoznawanie ruchu.
 
 ## Zatrudnieni, lupa i MediaPipe
@@ -145,7 +146,7 @@ python3 local/check_hires.py
 curl -fsS http://localhost:5173/api/health
 ```
 
-Sprawdzone scenariusze obejmują pożyczenie wiertarki w Gdańsku, konwersacje A2 online, brak pasującej oferty oraz doprecyzowanie miejscowości. W Chrome sprawdzono zapis profilu z sugestiami AI, odczyt po odświeżeniu, znalezienie nowej oferty przez czat oraz wykluczenie jej po ukryciu. Widok zmieścił się przy szerokości 390 px i na ekranie desktopowym. W próbie na MacBooku Air odpowiedzi z Qwen3.5 9B zajęły około 3–10 sekund. Czas zależy od rozgrzania modeli i długości kontekstu. W wersji 2 sprawdzono również pełny cykl wiadomości, terminu, opinii, wsparcia i zamówienia na kopii bazy. Sterowanie przetestowano na syntetycznym strumieniu kamery w Chrome.
+Sprawdzone scenariusze obejmują pożyczenie wiertarki w Gdańsku, konwersacje A2 online, brak pasującej oferty oraz doprecyzowanie miejscowości. W Chrome sprawdzono zapis profilu z sugestiami AI, odczyt po odświeżeniu, znalezienie nowej oferty przez czat oraz wykluczenie jej po ukryciu. Widok zmieścił się przy szerokości 390 px i na ekranie desktopowym. W próbie na MacBooku Air odpowiedzi z Qwen3.5 9B zajęły około 3–10 sekund. Czas zależy od rozgrzania modeli i długości kontekstu. W wersji 2 sprawdzono również pełny cykl wiadomości, terminu, opinii i zamówienia na kopii bazy. Sterowanie przetestowano na syntetycznym strumieniu kamery w Chrome.
 
 - **Katalog się nie ładuje.** Sprawdź, czy działa `sh local/start.sh` na porcie 8787 i czy przeglądarka otwiera właściwy port Vite.
 - **Katalog działa, czat zgłasza błąd AI.** Sprawdź `ollama list`, `curl -fsS http://localhost:7860/health` i wartość `configured` w `/api/health`. Jeśli klucz stracił ważność, utwórz nowy w Langflow, wpisz do `.env.local` i zrestartuj API.
@@ -154,7 +155,7 @@ Sprawdzone scenariusze obejmują pożyczenie wiertarki w Gdańsku, konwersacje A
 
 ## Zakres lokalnego demo i rozwój
 
-Aplikacja jest lokalna. Profile i przedmioty demo są fikcyjne. Logowanie działa przez lokalne konto z hasłem, bez weryfikacji adresu. Koszyk zapisuje zamówienia demonstracyjne bez płatności i wysyłki. Zgłoszenia trafiają do tej bazy, do wglądu przez operatora. Przy wdrożeniu publicznym potrzebne byłyby m.in. weryfikacja adresów, obsługa zgłoszeń przez zespół i integracja płatności. Gotowym kierunkiem pilotażu są osiedla, biblioteki rzeczy i społeczności akademickie. Możliwy model sprzedaży to abonament dla organizacji za własny katalog i obsługę społeczności, z bezpłatnym dostępem dla mieszkańców.
+Aplikacja jest lokalna. Profile i przedmioty demo są fikcyjne. Logowanie działa przez lokalne konto z hasłem, bez weryfikacji adresu. Koszyk zapisuje zamówienia demonstracyjne bez płatności i wysyłki. Usunięcie konta wymaga bieżącego hasła. Sesje i prywatne dane konta są usuwane, a wpisy potrzebne do historii drugiej strony są anonimizowane. Przy wdrożeniu publicznym potrzebne byłyby m.in. weryfikacja adresów i integracja płatności. Gotowym kierunkiem pilotażu są osiedla, biblioteki rzeczy i społeczności akademickie. Możliwy model sprzedaży to abonament dla organizacji za własny katalog i obsługę społeczności, z bezpłatnym dostępem dla mieszkańców.
 
 ## Zdjęcie strony głównej
 

@@ -11,7 +11,7 @@ export function HireButton({ profile, community }: { profile: Profile; community
   const hired = added || community.workspace.hires.some(item => item.profile_id === profile.id && ['active', 'replacement'].includes(item.status))
   if (hired) return <a className="btn quiet" href="/profil?tab=zatrudnieni"><BadgeCheck size={16} /> Zobacz zlecenie</a>
   if (!profile.demo) return <a className="btn primary" href={'/rezerwuj/' + profile.id}><UserPlus size={16} /> Zatrudnij</a>
-  if (!community.user) return <a className="btn primary" href={'/logowanie?dalej=' + encodeURIComponent('/profil/' + profile.id)}><UserPlus size={16} /> Zatrudnij · demo</a>
+  if (!community.user) return <a className="btn primary" href={'/logowanie?dalej=' + encodeURIComponent('/fachowiec/' + profile.id)}><UserPlus size={16} /> Zatrudnij · demo</a>
   return <><button type="button" className="btn primary" disabled={pending} onClick={async () => {
     setIssue(''); setPending(true)
     try { await community.change('hires', 'POST', { profile_id: profile.id }); setAdded(true) }

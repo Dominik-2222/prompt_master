@@ -1,0 +1,10 @@
+ALTER TABLE support_tickets RENAME TO archived_support_tickets;
+ALTER TABLE support_messages RENAME TO archived_support_messages;
+ALTER TABLE profiles ADD COLUMN services_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(services_json));
+ALTER TABLE bookings ADD COLUMN address TEXT NOT NULL DEFAULT '';
+ALTER TABLE bookings ADD COLUMN service_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE bookings ADD COLUMN service_price INTEGER;
+ALTER TABLE demo_hires ADD COLUMN address TEXT NOT NULL DEFAULT '';
+ALTER TABLE demo_hires ADD COLUMN service_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE demo_hires ADD COLUMN service_price INTEGER;
+ALTER TABLE demo_hires ADD COLUMN note TEXT NOT NULL DEFAULT '';

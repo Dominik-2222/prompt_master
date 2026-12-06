@@ -25,10 +25,10 @@ function DemoRow({ entry, community }: { entry: DemoHire; community: Community }
     finally { setBusy(false) }
   }
   return <article className="booking-row hire-card">
-    <div className="section-head"><div><h3><a className="text-link" href={'/profil/' + entry.profile_id}>{entry.provider_name}</a></h3>
+    <div className="section-head"><div><h3><a className="text-link" href={'/fachowiec/' + entry.profile_id}>{entry.provider_name}</a></h3>
       <p>{entry.title}</p></div><span className="pill">{labels[entry.status]} · demo</span></div>
     <p>{specialties[entry.specialty]} · {entry.city}{entry.demo_price != null && ' · od ' + priceLabel(entry.demo_price)}</p>
-    {entry.date && <p><CalendarDays size={16} /> Proponowany termin {entry.date} · {entry.time}</p>}
+    {entry.service_name && <p>{entry.service_name}</p>}{entry.address && <p>{entry.address}</p>}{entry.note && <p>{entry.note}</p>}{entry.date && <p><CalendarDays size={16} /> Proponowany termin {entry.date} · {entry.time}</p>}
     {entry.former_name && <p>Zastępstwo za: {entry.former_name}</p>}
     {entry.simulate_at && <p role="status">Symulacja jest zaplanowana.</p>}
     {entry.rating && <p><Star size={16} /> Ocena {entry.rating}/5</p>}
@@ -67,8 +67,16 @@ export function HiredPage({ community, profiles, unread }: { community: Communit
   }, [user, unreadKey, change])
   const appointments = community.workspace.bookings.filter(booking => booking.customer_id === user?.id)
   const counts = community.workspace.hires.filter(entry => entry.status === 'active').length + appointments.filter(entry => entry.status === 'accepted').length
+  const summary = [
+    ['Aktywne', counts], ['Rezygnacje wykonawców', community.workspace.hires.filter(item => item.status === 'provider_cancelled').length +
+      appointments.filter(item => item.cancelled_by && item.cancelled_by !== user?.id).length],
+    ['Zastępstwa', community.workspace.hires.filter(item => item.status === 'replacement').length],
+    ['Twoje rezygnacje', community.workspace.hires.filter(item => item.status === 'client_cancelled').length +
+      appointments.filter(item => item.cancelled_by === user?.id && item.status === 'cancelled').length],
+  ]
   return <div className="panel content-card" data-nav-key="2" data-nav-container="true">
     <h2><BriefcaseBusiness size={20} /> Zatrudnieni</h2>
+    <dl className="hired-totals">{summary.map(([label, total]) => <div key={label} className="panel"><dt>{label}</dt><dd>{total}</dd></div>)}</dl>
     {!user ? <a className="btn primary" href="/logowanie?dalej=%2Fprofil%3Ftab%3Dzatrudnieni">Zaloguj się, by zobaczyć zlecenia</a> : <>
       <p>Aktywne zlecenia: {counts}{unread > 0 && ' · Nowe rezygnacje: ' + unread}</p>
       {(issue || community.error) && <p className="error" role="alert">{issue || community.error}</p>}
@@ -78,7 +86,7 @@ export function HiredPage({ community, profiles, unread }: { community: Communit
           ? profiles.find(profile => profile.active && profile.id !== booking.profile_id && profile.city === booking.city && profile.specialty === booking.specialty && profile.bookable && !profile.demo)
           : undefined
         return <section key={booking.id}><BookingRow booking={booking} community={community} />
-          {replacement && <p>Możliwe zastępstwo: <a className="text-link" href={'/profil/' + replacement.id}>{replacement.name}</a>. Termin wymaga nowej propozycji.</p>}
+          {replacement && <p>Możliwe zastępstwo: <a className="text-link" href={'/fachowiec/' + replacement.id}>{replacement.name}</a>. Termin wymaga nowej propozycji.</p>}
         </section>
       })}
       {community.workspace.hires.map(entry => <DemoRow key={entry.id} entry={entry} community={community} />)}

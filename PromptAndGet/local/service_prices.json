@@ -1,0 +1,138 @@
+{
+  "jan-kowalski": [
+    {
+      "name": "Naprawa oświetlenia / oprawki",
+      "price": 12000
+    },
+    {
+      "name": "Wymiana gniazdka lub włącznika",
+      "price": 8000
+    },
+    {
+      "name": "Przegląd rozdzielnicy i bezpieczników",
+      "price": 16000
+    },
+    {
+      "name": "Montaż lampy lub żyrandola",
+      "price": 13000
+    }
+  ],
+  "marek-nowak": [
+    {
+      "name": "Usunięcie wycieku pod zlewem",
+      "price": 14000
+    },
+    {
+      "name": "Interwencja przy wybijających korkach",
+      "price": 15000
+    },
+    {
+      "name": "Montaż baterii kuchennej lub łazienkowej",
+      "price": 16000
+    }
+  ],
+  "anna-zielinska": [
+    {
+      "name": "Montaż szafy lub regału",
+      "price": 18000
+    },
+    {
+      "name": "Montaż lampy / listwy LED",
+      "price": 13000
+    },
+    {
+      "name": "Wieszanie półek, luster i karniszy",
+      "price": 11000
+    }
+  ],
+  "piotr-kaminski": [
+    {
+      "name": "Malowanie pokoju (do 15 m²)",
+      "price": 38000
+    },
+    {
+      "name": "Naprawa pęknięć i szpachlowanie",
+      "price": 13000
+    }
+  ],
+  "lukasz-grabowski": [
+    {
+      "name": "Diagnostyka pralki lub zmywarki",
+      "price": 14000
+    },
+    {
+      "name": "Podłączenie płyty indukcyjnej (z pieczątką)",
+      "price": 18000
+    }
+  ],
+  "tomasz-zielinski": [
+    {
+      "name": "Awaryjne otwarcie drzwi mieszkania",
+      "price": 15000
+    },
+    {
+      "name": "Wymiana wkładki lub zamka",
+      "price": 13000
+    }
+  ],
+  "krzysztof-wojcik": [
+    {
+      "name": "Malowanie ścian i sufitów",
+      "price": 36000
+    },
+    {
+      "name": "Zabudowa GK lub szpachlowanie",
+      "price": 13500
+    }
+  ],
+  "michal-lewandowski": [
+    {
+      "name": "Przeniesienie lub dołożenie gniazdka",
+      "price": 11500
+    },
+    {
+      "name": "Modernizacja rozdzielnicy domowej",
+      "price": 22000
+    }
+  ],
+  "robert-mazur": [
+    {
+      "name": "Montaż stelaża WC lub umywalki",
+      "price": 21000
+    },
+    {
+      "name": "Przeróbka podejścia wod-kan",
+      "price": 14500
+    }
+  ],
+  "karolina-dabrowska": [
+    {
+      "name": "Montaż drzwi wewnętrznych z ościeżnicą",
+      "price": 24000
+    },
+    {
+      "name": "Układanie paneli i listew (za m² / pakiet)",
+      "price": 12000
+    }
+  ],
+  "damian-krol": [
+    {
+      "name": "Podłączenie płyty indukcyjnej z pieczątką",
+      "price": 16000
+    },
+    {
+      "name": "Montaż zmywarki i okapu w zabudowie",
+      "price": 13000
+    }
+  ],
+  "pawel-szymanski": [
+    {
+      "name": "Wymiana wkładki po remoncie (klasa C)",
+      "price": 14000
+    },
+    {
+      "name": "Regulacja drzwi wejściowych i okuć",
+      "price": 12000
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+ALTER TABLE profiles ADD COLUMN experience_years INTEGER CHECK(experience_years BETWEEN 0 AND 80);
+UPDATE profiles SET experience_years = 12 WHERE id = 'jan-kowalski' AND demo = 1;
+UPDATE profiles SET experience_years = 8 WHERE id = 'marek-nowak' AND demo = 1;
+UPDATE profiles SET experience_years = 10 WHERE id = 'anna-zielinska' AND demo = 1;
+UPDATE profiles SET experience_years = 14 WHERE id = 'piotr-kaminski' AND demo = 1;
+UPDATE profiles SET experience_years = 9 WHERE id = 'lukasz-grabowski' AND demo = 1;
+UPDATE profiles SET experience_years = 11 WHERE id = 'tomasz-zielinski' AND demo = 1;
+UPDATE profiles SET experience_years = 15 WHERE id = 'krzysztof-wojcik' AND demo = 1;
+UPDATE profiles SET experience_years = 11 WHERE id = 'michal-lewandowski' AND demo = 1;
+UPDATE profiles SET experience_years = 13 WHERE id = 'robert-mazur' AND demo = 1;
+UPDATE profiles SET experience_years = 9 WHERE id = 'karolina-dabrowska' AND demo = 1;
+UPDATE profiles SET experience_years = 8 WHERE id = 'damian-krol' AND demo = 1;
+UPDATE profiles SET experience_years = 10 WHERE id = 'pawel-szymanski' AND demo = 1;

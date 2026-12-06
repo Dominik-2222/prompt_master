@@ -8,6 +8,8 @@ export type Specialty = keyof typeof specialties
 export type Kind = keyof typeof kinds
 export type Mode = keyof typeof modes
 
+export type Service = { name: string; price: number }
+
 export type Draft = {
   name: string
   title: string
@@ -22,9 +24,11 @@ export type Draft = {
   active: boolean
   tags: string[]
   signals: string[]
+  experience_years: number | null
+  services: Service[]
 }
 
-export type Profile = Draft & { id: string; updated_at: string; demo: boolean; demo_price: number | null; owned: boolean; bookable: boolean }
+export type Profile = Draft & { id: string; updated_at: string; demo: boolean; demo_price: number | null; demo_meta: { distance: number; time: string; today: boolean; credential: string } | null; owned: boolean; bookable: boolean }
 export type Match = { id: string; reason: string }
 export type ChatResult = { matches: Match[]; model: string | null; retrieval: string }
 export type Suggestions = { tags: string[]; signals: string[]; model: string }

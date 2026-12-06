@@ -68,6 +68,21 @@ def initialize():
                     (identifier, name, title, f"{description} Dzielnica: {district}.",
                      json.dumps([label, district], ensure_ascii=False), specialty, price))
             connection.execute("PRAGMA user_version = 4")
+        if version < 5:
+            apply_sql(connection, "migration_005.sql")
+            for identifier, services in json.loads((ROOT / "service_prices.json").read_text()).items():
+                connection.execute("UPDATE profiles SET services_json=? WHERE id=? AND demo=1",
+                                   (json.dumps(services, ensure_ascii=False), identifier))
+            connection.execute("PRAGMA user_version = 5")
+        if version < 6:
+            apply_sql(connection, "migration_006.sql")
+            for identifier, availability in json.loads((ROOT / "service_availability.json").read_text()).items():
+                connection.execute("UPDATE profiles SET demo_meta_json=? WHERE id=? AND demo=1",
+                                   (json.dumps(availability, ensure_ascii=False), identifier))
+            connection.execute("PRAGMA user_version = 6")
+        if version < 7:
+            apply_sql(connection, "migration_007.sql")
+            connection.execute("PRAGMA user_version = 7")
 
 
 def apply_sql(connection, filename):
@@ -79,9 +94,10 @@ def apply_sql(connection, filename):
 def profile(row, user_id=None):
     result = dict(row)
     owner = result.pop("owner_id")
+    result["demo_meta"] = json.loads(result.pop("demo_meta_json")) or None
     result["owned"] = not result["demo"] and (owner is None or owner == user_id)
     result["bookable"] = owner is not None and owner != user_id
-    for field in ("tags", "signals"):
+    for field in ("tags", "signals", "services"):
         result[field] = json.loads(result.pop(field + "_json"))
     for field in ("active", "remote", "demo"):
         result[field] = bool(result[field])
@@ -129,6 +145,22 @@ def draft(data):
     if not isinstance(specialty, str) or specialty and specialty not in SPECIALTIES:
         raise ValueError("Wybierz znaną specjalizację.")
     result["specialty"] = specialty if result["kind"] == "skill" else ""
+    years = data.get("experience_years")
+    if years is not None and (type(years) is not int or not 0 <= years <= 80):
+        raise ValueError("Liczba lat doświadczenia musi być od 0 do 80.")
+    result["experience_years"] = years if result["kind"] == "skill" else None
+    services = data.get("services", [])
+    if not isinstance(services, list) or len(services) > 8:
+        raise ValueError("Dodaj maksymalnie osiem pozycji cennika.")
+    result["services"] = []
+    if result["kind"] == "skill":
+        for service in services:
+            if not isinstance(service, dict):
+                raise ValueError("Sprawdź pozycję cennika.")
+            name, price = service.get("name"), service.get("price")
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100 or type(price) is not int or not 0 <= price <= 10_000_000:
+                raise ValueError("Podaj nazwę pozycji i cenę od 0 do 100 000 zł.")
+            result["services"].append({"name": name.strip(), "price": price})
     result["tags"] = clean_list(data.get("tags", []), 6, 32)
     result["signals"] = clean_list(data.get("signals", []), 6, 64)
     return result
@@ -136,7 +168,7 @@ def draft(data):
 
 def save(data, identifier=None, user_id=None):
     values = draft(data)
-    for field in ("tags", "signals"):
+    for field in ("tags", "signals", "services"):
         values[field + "_json"] = json.dumps(values.pop(field), ensure_ascii=False)
     columns = list(values)
     with database() as connection:

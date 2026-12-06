@@ -52,9 +52,16 @@ export function ScreenMagnifier() {
         else setSetting('magnifierZoom', levels[Math.max(0, Math.min(3, levels.indexOf(zoom) + direction))])
       }
     }
+    function wheel(event: WheelEvent) {
+      if (!magnifierEnabled || !event.altKey || !event.deltaY || document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      const direction = event.deltaY < 0 ? 1 : -1
+      setSetting('magnifierZoom', levels[Math.max(0, Math.min(3, levels.indexOf(zoom) + direction))])
+    }
+    window.addEventListener('wheel', wheel, { passive: false })
     window.addEventListener('pointermove', track, { passive: true })
     window.addEventListener('keydown', keys)
-    return () => { window.removeEventListener('pointermove', track); window.removeEventListener('keydown', keys) }
+    return () => { window.removeEventListener('wheel', wheel); window.removeEventListener('pointermove', track); window.removeEventListener('keydown', keys) }
   }, [magnifierEnabled, setMagnifierEnabled, setSetting, zoom])
 
   useEffect(() => {

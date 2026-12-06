@@ -37,7 +37,7 @@ def account(token):
         return None
     with database() as con:
         row = con.execute("""SELECT accounts.id, name, email FROM sessions JOIN accounts ON accounts.id=user_id
-                              WHERE token_hash=? AND expires_at > CURRENT_TIMESTAMP""", (digest(token),)).fetchone()
+                              WHERE token_hash=? AND expires_at > CURRENT_TIMESTAMP AND email NOT LIKE '%@deleted.invalid'""", (digest(token),)).fetchone()
         return dict(row) if row else None
 
 
@@ -87,7 +87,7 @@ def rows(cursor):
 
 def workspace(user):
     if not user:
-        return {"bookmarks": [], "messages": [], "bookings": [], "tickets": [], "orders": [], "hires": []}
+        return {"bookmarks": [], "messages": [], "bookings": [], "orders": [], "hires": []}
     uid = user["id"]
     with database() as con:
         hires.process_due(con, uid)
@@ -106,11 +106,6 @@ def workspace(user):
                                            JOIN accounts a ON a.id=b.customer_id
                                            LEFT JOIN reviews r ON r.booking_id=b.id
                                            WHERE b.customer_id=? OR p.owner_id=? ORDER BY b.rowid DESC""", (uid, uid))),
-            "tickets": [{**ticket, "messages": rows(con.execute(
-                "SELECT body,created_at FROM support_messages WHERE ticket_id=? ORDER BY id", (ticket["id"],)
-            ))} for ticket in rows(con.execute(
-                "SELECT id,category,subject,booking_id,status,created_at FROM support_tickets WHERE user_id=? ORDER BY rowid DESC", (uid,)
-            ))],
             "orders": [{**order, "items": json.loads(order["items"])} for order in rows(con.execute(
                 "SELECT * FROM market_orders WHERE user_id=? ORDER BY rowid DESC", (uid,)
             ))],
@@ -133,7 +128,7 @@ def reviews(profile_id):
 
 
 def target(con, profile_id):
-    offer = con.execute("SELECT id,owner_id,active FROM profiles WHERE id=?", (profile_id,)).fetchone()
+    offer = con.execute("SELECT id,owner_id,active,services_json FROM profiles WHERE id=?", (profile_id,)).fetchone()
     if not offer:
         raise Problem(404, "Oferta nie istnieje.")
     return offer
@@ -147,14 +142,54 @@ def booking_party(con, booking_id, uid):
     return booking
 
 
+def booking_details(data, services_json):
+    index = data.get("service_index")
+    items = json.loads(services_json)
+    if index is not None and (type(index) is not int or not 0 <= index < len(items)):
+        raise ValueError("Wybierz pozycję z aktualnego cennika.")
+    selected = items[index] if index is not None else {}
+    return text(data, "address", 200), selected.get("name", ""), selected.get("price"), text(data, "note", 1000)
+
+
+def delete_account(user, password):
+    uid = required(user)
+    if not isinstance(password, str) or not 8 <= len(password) <= 128:
+        raise Problem(401, "Podaj bieżące hasło.")
+    with database() as con:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute("SELECT password_hash,salt FROM accounts WHERE id=?", (uid,)).fetchone()
+        if not row or not hmac.compare_digest(hash_password(password, row["salt"]), row["password_hash"]):
+            raise Problem(401, "Podaj poprawne bieżące hasło.")
+        for table in ("sessions", "bookmarks", "noter_searches"):
+            con.execute(f"DELETE FROM {table} WHERE user_id=?", (uid,))
+        con.execute("DELETE FROM demo_hires WHERE user_id=?", (uid,))
+        con.execute("DELETE FROM market_orders WHERE user_id=?", (uid,))
+        con.execute("DELETE FROM archived_support_messages WHERE ticket_id IN (SELECT id FROM archived_support_tickets WHERE user_id=?)", (uid,))
+        con.execute("DELETE FROM archived_support_tickets WHERE user_id=?", (uid,))
+        con.execute("UPDATE messages SET body='Wiadomość usunięta' WHERE sender_id=?", (uid,))
+        con.execute("DELETE FROM reviews WHERE booking_id IN (SELECT id FROM bookings WHERE customer_id=?)", (uid,))
+        con.execute("UPDATE bookings SET address='',note='' WHERE customer_id=?", (uid,))
+        con.execute("""UPDATE bookings SET status='cancelled',cancelled_by=?,cancellation_seen=0
+                       WHERE status IN ('pending','accepted') AND (customer_id=? OR
+                         profile_id IN (SELECT id FROM profiles WHERE owner_id=?))""", (uid, uid, uid))
+        con.execute("""UPDATE profiles SET active=0, name='Usunięty użytkownik',title='Usunięta oferta',contact='',
+                       description='', availability='',city='',tags_json='[]',signals_json='[]',services_json='[]'
+                       WHERE owner_id=?""", (uid,))
+        # Keep a pseudonymous key so counterparties can still see the status of their historical bookings.
+        con.execute("UPDATE accounts SET name='Usunięty użytkownik',email=?,password_hash=?,salt=? WHERE id=?",
+                    (uid + "@deleted.invalid", secrets.token_bytes(32), secrets.token_bytes(16), uid))
+
+
 def mutate(path, method, data, user):
     uid = required(user)
     resource, _, key = path.partition("/")
     with database() as con:
         # State checks and writes share the same transaction, including availability and participant checks.
         con.execute("BEGIN IMMEDIATE")
+        if not con.execute("SELECT 1 FROM accounts WHERE id=? AND email NOT LIKE '%@deleted.invalid'", (uid,)).fetchone():
+            raise Problem(401, "Zaloguj się, aby kontynuować.")
         if resource == "hires":
-            hires.change(con, method, key, data, uid, Problem)
+            hires.change(con, method, key, data, uid, Problem, booking_details)
         elif resource == "bookmarks" and not key and method == "POST":
             offer = target(con, text(data, "profile_id", 64, 1))
             if data.get("saved") is True and offer["active"]:
@@ -196,8 +231,10 @@ def mutate(path, method, data, user):
                                     (offer["id"], uid, day, time)).fetchone()
             if duplicate:
                 raise Problem(409, "Masz już propozycję tego terminu.")
-            con.execute("INSERT INTO bookings (id,profile_id,customer_id,date,time,note) VALUES (?,?,?,?,?,?)",
-                        (uuid4().hex, offer["id"], uid, day, time, text(data, "note", 1000)))
+            address, service, price, note = booking_details(data, offer["services_json"])
+            con.execute("""INSERT INTO bookings (id,profile_id,customer_id,date,time,note,address,service_name,service_price)
+                           VALUES (?,?,?,?,?,?,?,?,?)""",
+                        (uuid4().hex, offer["id"], uid, day, time, note, address, service, price))
         elif resource == "bookings" and key and method == "PUT":
             booking = booking_party(con, key, uid)
             status = booking["status"]
@@ -225,27 +262,6 @@ def mutate(path, method, data, user):
                             (booking["id"], rating, text(data, "comment", 800)))
             except IntegrityError as error:
                 raise Problem(409, "Opinia do tego terminu już istnieje.") from error
-        elif resource == "tickets" and not key and method == "POST":
-            category = text(data, "category", 30, 1)
-            if category not in ("rezerwacje", "konto-cv", "platnosci", "gesty-glowy", "blad-techniczny", "inne"):
-                raise ValueError("Wybierz kategorię zgłoszenia.")
-            booking = text(data, "booking_id", 64) or None
-            if booking:
-                booking_party(con, booking, uid)
-            tid = uuid4().hex
-            con.execute("INSERT INTO support_tickets (id,user_id,category,subject,booking_id) VALUES (?,?,?,?,?)",
-                        (tid, uid, category, text(data, "subject", 100, 4), booking))
-            con.execute("INSERT INTO support_messages (ticket_id,body) VALUES (?,?)", (tid, text(data, "body", 2000, 10)))
-        elif resource == "tickets" and key and method in ("POST", "PUT"):
-            ticket = con.execute("SELECT status FROM support_tickets WHERE id=? AND user_id=?", (key, uid)).fetchone()
-            if not ticket:
-                raise Problem(404, "Nie znaleziono zgłoszenia.")
-            if ticket["status"] != "open":
-                raise Problem(409, "Zgłoszenie jest zamknięte.")
-            if method == "PUT":
-                con.execute("UPDATE support_tickets SET status='resolved' WHERE id=?", (key,))
-            else:
-                con.execute("INSERT INTO support_messages (ticket_id,body) VALUES (?,?)", (key, text(data, "body", 2000, 1)))
         elif resource == "orders" and not key and method == "POST":
             return checkout(con, data, uid)
         else:

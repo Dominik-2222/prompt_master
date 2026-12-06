@@ -31,7 +31,7 @@ def post(url, payload, headers=None, timeout=100):
 
 def public_facts(item):
     return {**{field: item[field] for field in
-               ("id", "title", "city", "availability", "description", "remote", "tags", "signals")},
+               ("id", "title", "city", "availability", "description", "remote", "tags", "signals", "experience_years")},
             "kind": KINDS[item["kind"]], "mode": MODES[item["mode"]],
             "specialty": item["specialty"], "specialty_label": SPECIALTIES.get(item["specialty"], "")}
 
@@ -251,7 +251,12 @@ class API(BaseHTTPRequestHandler):
                 self.answer(200, {"user": user}, cookie=token)
                 return
             user = community.account(self.token())
-            if method == "POST" and path == "/api/profiles":
+            if method == "POST" and path == "/api/auth/delete":
+                community.delete_account(user, data.get("password"))
+                self.answer(200, {"user": None}, cookie="")
+            elif path == "/api/tickets" or path.startswith("/api/tickets/"):
+                self.answer(404, {"error": "Nie znaleziono endpointu."})
+            elif method == "POST" and path == "/api/profiles":
                 self.answer(201, save(data, user_id=community.required(user)))
             elif method == "PUT" and path.startswith("/api/profiles/"):
                 try:

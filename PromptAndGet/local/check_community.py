@@ -64,13 +64,7 @@ def run():
         community.mutate("reviews", "POST", {"booking_id": booking, "rating": 5}, client)
         assert community.reviews(pid)[0]["rating"] == 5
 
-        community.mutate("tickets", "POST", {"category": "inne", "subject": "Test pomocy",
-                                                "body": "Sprawdzenie zapisu zgłoszenia.", "booking_id": booking}, client)
-        ticket = community.workspace(client)["tickets"][0]["id"]
-        rejects(404, community.mutate, "tickets/" + ticket, "PUT", {}, outsider)
-        community.mutate("tickets/" + ticket, "POST", {"body": "Dopisek"}, client)
-        community.mutate("tickets/" + ticket, "PUT", {}, client)
-        assert community.workspace(client)["tickets"][0]["status"] == "resolved"
+        rejects(404, community.mutate, "tickets", "POST", {"category": "inne"}, client)
 
         item = community.market()[0]
         order = {"items": [item["id"]], "delivery": "cod", "payment": "cod"}
@@ -80,7 +74,12 @@ def run():
         assert len(community.workspace(client)["orders"]) == 1
         assert not community.workspace(outsider)["orders"]
 
+        rejects(401, community.delete_account, client, "wrong-password")
+        community.delete_account(client, "test-password-123")
+        rejects(401, community.mutate, "bookmarks", "POST", {"profile_id": pid, "saved": True}, client)
+
+
 
 if __name__ == "__main__":
     run()
-    print("SQLite: konta, sesje, izolacja użytkowników, wiadomości, terminy, opinie, zgłoszenia i zamówienie demo działają.")
+    print("SQLite: konta, sesje, izolacja użytkowników, wiadomości, terminy, opinie i zamówienie demo działają.")

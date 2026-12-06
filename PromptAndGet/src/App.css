@@ -290,3 +290,16 @@ nav { scrollbar-width: thin; }
 .hire-card p > svg { display: inline-block; vertical-align: middle; }
 .profile-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .count-badge { border-radius: 30px; background: var(--error-bg); color: var(--error); padding: 1px 5px; font-size: .73rem; }
+.hero-compact { display: grid; gap: 16px; max-width: 860px; }
+.hero-compact > p { color: var(--muted); line-height: 1.5; }
+.service-fact { display: contents; }
+.service-editor { align-items: end; grid-template-columns: minmax(0, 2fr) minmax(75px, 1fr) auto; }
+@media (max-width: 660px) { .service-editor { grid-template-columns: 1fr; } }
+.hired-totals { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: 8px; margin: 0; }
+.hired-totals .panel { padding: 8px; }
+.hired-totals dd { margin: 3px 0 0; font-weight: 700; }
+.editor fieldset[hidden] { display: none; }
+.editor-steps { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.editor-steps li { padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+.editor-steps li[aria-current] { color: var(--green); background: var(--wash); font-weight: 650; }
+.implicit-submit { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }

@@ -1,0 +1,74 @@
+{
+  "jan-kowalski": {
+    "distance": 1.1,
+    "time": "15:30",
+    "today": true,
+    "credential": "Uprawnienia SEP do 1 kV"
+  },
+  "marek-nowak": {
+    "distance": 2.3,
+    "time": "17:00",
+    "today": true,
+    "credential": "Uprawnienia SEP i gazowe"
+  },
+  "anna-zielinska": {
+    "distance": 3.1,
+    "time": "08:30 (jutro)",
+    "today": false,
+    "credential": "Uprawnienia SEP E1"
+  },
+  "piotr-kaminski": {
+    "distance": 4.8,
+    "time": "16:15",
+    "today": true,
+    "credential": "Certyfikowany wykonawca"
+  },
+  "lukasz-grabowski": {
+    "distance": 1.9,
+    "time": "14:45",
+    "today": true,
+    "credential": "Uprawnienia SEP + autoryzacja AGD"
+  },
+  "tomasz-zielinski": {
+    "distance": 1.6,
+    "time": "14:15",
+    "today": true,
+    "credential": "Licencja pracownika zabezpieczenia technicznego"
+  },
+  "krzysztof-wojcik": {
+    "distance": 1.5,
+    "time": "16:00",
+    "today": true,
+    "credential": "Certyfikowany wykonawca remontów"
+  },
+  "michal-lewandowski": {
+    "distance": 2.2,
+    "time": "15:45",
+    "today": true,
+    "credential": "Uprawnienia SEP E+D do 1 kV"
+  },
+  "robert-mazur": {
+    "distance": 2.0,
+    "time": "16:45",
+    "today": true,
+    "credential": "Uprawnienia instalacyjne sanitarne"
+  },
+  "karolina-dabrowska": {
+    "distance": 2.7,
+    "time": "15:15",
+    "today": true,
+    "credential": "Mistrz stolarski i montażowy"
+  },
+  "damian-krol": {
+    "distance": 2.4,
+    "time": "15:00",
+    "today": true,
+    "credential": "Uprawnienia SEP do podłączeń AGD"
+  },
+  "pawel-szymanski": {
+    "distance": 2.5,
+    "time": "14:30",
+    "today": true,
+    "credential": "Licencja zabezpieczenia technicznego"
+  }
+}

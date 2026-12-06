@@ -33,14 +33,14 @@ def view(con, user_id):
         WHERE h.user_id=? AND h.archived=0 ORDER BY h.rowid DESC""", (user_id,))]
 
 
-def change(con, method, key, data, user_id, problem):
+def change(con, method, key, data, user_id, problem, details):
     if method == "POST" and key == "seen":
         con.execute("UPDATE demo_hires SET seen=1 WHERE user_id=? AND seen=0", (user_id,))
         con.execute("""UPDATE bookings SET cancellation_seen=1 WHERE customer_id=? AND cancelled_by!=customer_id
                        AND cancellation_seen=0""", (user_id,))
         return
     if method == "POST" and not key:
-        profile = con.execute("SELECT id FROM profiles WHERE id=? AND active=1 AND demo=1 AND specialty!=''",
+        profile = con.execute("SELECT id,services_json FROM profiles WHERE id=? AND active=1 AND demo=1 AND specialty!=''",
                               (data.get("profile_id") if isinstance(data.get("profile_id"), str) else "",)).fetchone()
         if not profile:
             raise problem(404, "Nie ma takiej oferty demonstracyjnej.")
@@ -50,8 +50,9 @@ def change(con, method, key, data, user_id, problem):
                 raise ValueError("Wybierz prawidłowy dzień i godzinę.")
             if datetime.fromisoformat(day + "T" + time) <= datetime.now():
                 raise ValueError("Wybierz termin w przyszłości.")
-        con.execute("INSERT OR IGNORE INTO demo_hires(id,user_id,profile_id,date,time) VALUES(?,?,?,?,?)",
-                    (uuid4().hex, user_id, profile["id"], day, time))
+        address, service, price, note = details(data, profile["services_json"])
+        con.execute("""INSERT OR IGNORE INTO demo_hires(id,user_id,profile_id,date,time,address,service_name,service_price,note)
+                       VALUES(?,?,?,?,?,?,?,?,?)""", (uuid4().hex, user_id, profile["id"], day, time, address, service, price, note))
         return
     row = con.execute("SELECT * FROM demo_hires WHERE id=? AND user_id=? AND archived=0", (key, user_id)).fetchone()
     if not row or method != "PUT":

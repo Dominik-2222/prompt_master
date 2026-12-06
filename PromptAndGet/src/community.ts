@@ -9,15 +9,11 @@ type Conversation = {
 }
 export type Message = Conversation & { id: string; sender_id: string; body: string; created_at: string }
 export type Booking = Conversation & {
-  id: string; date: string; time: string; note: string; reviewed: number
+  id: string; date: string; time: string; note: string; address: string; service_name: string; service_price: number | null; reviewed: number
   specialty: Specialty | ''; city: string; cancelled_by: string | null; cancellation_seen: number
   status: 'pending' | 'accepted' | 'declined' | 'completed' | 'cancelled'
 }
 export type Review = { rating: number; comment: string; author: string; created_at: string }
-export type Ticket = {
-  id: string; category: string; subject: string; booking_id: string | null; status: 'open' | 'resolved'
-  created_at: string; messages: { body: string; created_at: string }[]
-}
 export type Item = {
   id: string; title: string; category: string; condition: string; condition_note: string
   price: number; export_id: string | null; city: string; seller: string; image: string; description: string; specs: string[]; available: number
@@ -26,11 +22,11 @@ export type Order = { id: string; items: Pick<Item, 'id' | 'title' | 'image' | '
 export type DemoHire = {
   id: string; profile_id: string; title: string; provider_name: string; city: string; specialty: Specialty
   demo_price: number | null; rating: number | null; former_name: string | null; date: string | null; time: string | null
-  seen: number; simulate_at: string | null
+  address: string; service_name: string; service_price: number | null; note: string; seen: number; simulate_at: string | null
   status: 'active' | 'replacement' | 'provider_cancelled' | 'client_cancelled' | 'completed'
 }
-type Workspace = { bookmarks: string[]; messages: Message[]; bookings: Booking[]; tickets: Ticket[]; orders: Order[]; hires: DemoHire[] }
-const empty: Workspace = { bookmarks: [], messages: [], bookings: [], tickets: [], orders: [], hires: [] }
+type Workspace = { bookmarks: string[]; messages: Message[]; bookings: Booking[]; orders: Order[]; hires: DemoHire[] }
+const empty: Workspace = { bookmarks: [], messages: [], bookings: [], orders: [], hires: [] }
 
 export function useCommunity() {
   const [user, setUser] = useState<User | null>(null)
@@ -57,7 +53,7 @@ export function useCommunity() {
     return () => { current = false; window.clearInterval(timer) }
   }, [user, revision])
 
-  async function authenticate(mode: 'login' | 'register' | 'logout', data: object = {}) {
+  async function authenticate(mode: 'login' | 'register' | 'logout' | 'delete', data: object = {}) {
     const result = await api<{ user: User | null }>('auth/' + mode, 'POST', data)
     setWorkspace(empty)
     setError('')
