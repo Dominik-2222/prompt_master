@@ -4,24 +4,27 @@ import { Context } from './accessibility-context'
 import type { Controls, HeadGestureCalibration, Preferences } from './accessibility-context'
 
 const baseline: HeadGestureCalibration = {
-  calibrated: false, thresholdLeft: 0.057, thresholdRight: 0.057,
-  thresholdDown: 0.052, thresholdUp: 0.052, speed: 'normal',
+  calibrated: false, thresholdLeft: 0.038, thresholdRight: 0.038,
+  thresholdDown: 0.032, thresholdUp: 0.032, speed: 'normal',
 }
 const initial: Preferences = {
-  fontSize: 'md', fontFamily: 'outfit', showNavNumbers: true, headTrackingEnabled: false,
+  magnifierZoom: 2, magnifierLarge: false, fontSize: 'md', fontFamily: 'outfit', showNavNumbers: true, headTrackingEnabled: false,
   headTrackingSensitivity: 'medium', headGestureCalibration: baseline,
 }
-const key = 'promptandget-accessibility'
+const key = 'promptandget-accessibility-v2'
 
 function load(): Preferences {
   try {
-    const saved = JSON.parse(localStorage.getItem(key) || '{}')
+    const stored = localStorage.getItem(key)
+    const saved = JSON.parse(stored || localStorage.getItem('promptandget-accessibility') || '{}')
+    if (!stored) delete saved.headGestureCalibration
     return { ...initial, ...saved, headGestureCalibration: { ...baseline, ...saved.headGestureCalibration }, headTrackingEnabled: false }
   } catch { return initial }
 }
 
 export function AccessibilityProvider({ currentPath, navigate, children }: Pick<Controls, 'currentPath' | 'navigate'> & { children: ReactNode }) {
   const [settings, setSettings] = useState(load)
+  const [magnifierEnabled, setMagnifierEnabled] = useState(false)
   const [headCalibrationOpen, setOpen] = useState(false)
   const [headTrackingCalibrateNonce, setNonce] = useState(0)
 
@@ -38,7 +41,7 @@ export function AccessibilityProvider({ currentPath, navigate, children }: Pick<
   }, [])
   const triggerHeadTrackingRecalibrate = useCallback(() => setNonce(value => value + 1), [])
   const value = useMemo<Controls>(() => ({
-    settings, setSetting, currentPath, navigate, headCalibrationOpen, headTrackingCalibrateNonce, triggerHeadTrackingRecalibrate,
+    settings, setSetting, magnifierEnabled, setMagnifierEnabled, currentPath, navigate, headCalibrationOpen, headTrackingCalibrateNonce, triggerHeadTrackingRecalibrate,
     setHeadTrackingEnabled: enabled => { if (!enabled) setOpen(false); setSetting('headTrackingEnabled', enabled) },
     saveHeadCalibration: calibration => {
       setSetting('headGestureCalibration', calibration)
@@ -50,6 +53,6 @@ export function AccessibilityProvider({ currentPath, navigate, children }: Pick<
     },
     openHeadCalibration: () => { setSetting('headTrackingEnabled', true); setOpen(true) },
     closeHeadCalibration: () => setOpen(false),
-  }), [settings, setSetting, currentPath, navigate, headCalibrationOpen, headTrackingCalibrateNonce, triggerHeadTrackingRecalibrate])
+  }), [settings, setSetting, magnifierEnabled, currentPath, navigate, headCalibrationOpen, headTrackingCalibrateNonce, triggerHeadTrackingRecalibrate])
   return <Context.Provider value={value}>{children}</Context.Provider>
 }

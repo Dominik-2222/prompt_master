@@ -2,13 +2,12 @@ import { Settings, Video, VideoOff } from 'lucide-react';
 import { activateControl, navControls as getWindowControls, navSections as getOrderedNavElements } from '../navigation-controls';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAccessibility } from '../accessibility-context';
+import type { FaceLandmarker } from '@mediapipe/tasks-vision';
+import type { extractHeadPoseFromLandmarks } from '../head-pose';
 import { HeadCalibrationModal, type LiveHeadSample } from './HeadCalibrationModal';
 
-type CameraStatus = 'idle' | 'starting' | 'active' | 'denied' | 'unavailable';
+type CameraStatus = 'idle' | 'starting' | 'active' | 'denied' | 'unavailable' | 'model-error';
 type GestureType = 'left' | 'right' | 'down' | 'up';
-
-const SAMPLE_W = 96;
-const SAMPLE_H = 72;
 
 function clearGestureHighlight() {
   document.querySelectorAll<HTMLElement>('[data-gesture-selected="true"]').forEach((el) => {
@@ -34,8 +33,7 @@ export function HeadTrackingController() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const requestId = useRef(0);
   const streamRef = useRef<MediaStream | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const prevLumaRef = useRef<Uint8Array | null>(null);
+  const trackerRef = useRef<{ landmarker: FaceLandmarker; readPose: typeof extractHeadPoseFromLandmarks } | null>(null);
 
   const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
   const [status, setStatus] = useState<CameraStatus>('idle');
@@ -57,8 +55,8 @@ export function HeadTrackingController() {
   const childIndexRef = useRef<number>(0);
   const gestureNoticeTimerRef = useRef<number | null>(null);
 
-  // Adaptive resting baseline & noise-filtered face centroid refs
-  const rawAnchorRef = useRef<{ x: number; y: number } | null>(null);
+  // Adaptive resting baseline and noise-filtered head pose.
+
   const smoothFaceRef = useRef<{ x: number; y: number } | null>(null);
   const baselineRef = useRef<{ x: number; y: number } | null>(null);
   const baselineSamplesRef = useRef<{ x: number; y: number }[]>([]);
@@ -67,7 +65,6 @@ export function HeadTrackingController() {
     triggeredAt: 0,
   });
 
-  // shortcut: the supplied local skin/motion heuristic depends on lighting and background. Upgrade to offline landmarks if pilot tests need broader reliability.
   // Apply visual highlight for either outer okienko (Level 1) or inner interactive control (Level 2)
   useEffect(() => {
     selectedKeyRef.current = selectedKey;
@@ -119,11 +116,11 @@ export function HeadTrackingController() {
       videoRef.current.srcObject = null;
     }
     setPreviewStream(null);
-    rawAnchorRef.current = null;
+    trackerRef.current?.landmarker.close();
+    trackerRef.current = null;
     smoothFaceRef.current = null;
     baselineRef.current = null;
     baselineSamplesRef.current = [];
-    prevLumaRef.current = null;
     gestureLockRef.current = { locked: false, triggeredAt: 0 };
     clearGestureHighlight();
     setSelectedKey(null);
@@ -185,7 +182,19 @@ export function HeadTrackingController() {
         await videoRef.current.play().catch(() => {});
       }
 
-      if (requestId.current === requested) setStatus('active');
+      try {
+        const { createMediaPipeFaceLandmarker, extractHeadPoseFromLandmarks: readPose } = await import('../head-pose');
+        if (requestId.current !== requested) return;
+        const { landmarker } = await createMediaPipeFaceLandmarker();
+        if (requestId.current !== requested) { landmarker.close(); return; }
+        trackerRef.current = { landmarker, readPose };
+        setStatus('active');
+      } catch {
+        if (requestId.current === requested) {
+          stopCamera();
+          setStatus('model-error');
+        }
+      }
     } catch (err) {
       if (requestId.current !== requested) return;
       const name = err instanceof DOMException ? err.name : '';
@@ -428,15 +437,10 @@ export function HeadTrackingController() {
   useEffect(() => {
     if (!settings.headTrackingEnabled || status !== 'active') return;
 
-    if (!canvasRef.current) {
-      const offscreen = document.createElement('canvas');
-      offscreen.width = SAMPLE_W;
-      offscreen.height = SAMPLE_H;
-      canvasRef.current = offscreen;
-    }
-
     let rafId = 0;
     let lastSampleTime = 0;
+    let lastVideoTime = -1;
+    let lastFace = 0;
 
     const sensMult =
       settings.headTrackingSensitivity === 'low'
@@ -462,119 +466,36 @@ export function HeadTrackingController() {
 
     const tick = (now: number) => {
       rafId = window.requestAnimationFrame(tick);
-      if (document.hidden || now - lastSampleTime < 32) return;
+      if (document.hidden || now - lastSampleTime < 42) return;
       lastSampleTime = now;
 
       const video = videoRef.current;
-      const canvas = canvasRef.current;
-      if (!video || !canvas || video.readyState < 2 || video.videoWidth === 0) return;
+      const tracker = trackerRef.current;
+      if (!video || !tracker || video.readyState < 2 || video.videoWidth === 0 || lastVideoTime === video.currentTime) return;
+      lastVideoTime = video.currentTime;
 
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return;
-
-      // Mirror image horizontally so turning left shifts detected face left
-      ctx.save();
-      ctx.translate(SAMPLE_W, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(video, 0, 0, SAMPLE_W, SAMPLE_H);
-      ctx.restore();
-
-      const frame = ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H);
-      const data = frame.data;
-
-      if (!prevLumaRef.current) {
-        prevLumaRef.current = new Uint8Array(SAMPLE_W * SAMPLE_H);
-      }
-      const prevLuma = prevLumaRef.current;
-
-      const priorX = rawAnchorRef.current ? rawAnchorRef.current.x : 0.5;
-      const priorY = rawAnchorRef.current ? rawAnchorRef.current.y : 0.44;
-      const invSigmaSq = 1 / (2 * 0.27 * 0.27);
-
-      let skinSumW = 0;
-      let skinSumX = 0;
-      let skinSumY = 0;
-      let motionSumW = 0;
-      let motionSumX = 0;
-      let motionSumY = 0;
-      let lumaSum = 0;
-      let pixelCount = 0;
-
-      for (let py = 4; py < SAMPLE_H - 4; py += 1) {
-        const ny = py / SAMPLE_H;
-        const dyPrior = ny - priorY;
-
-        for (let px = 6; px < SAMPLE_W - 6; px += 1) {
-          const idx = (py * SAMPLE_W + px) * 4;
-          const r = data[idx];
-          const g = data[idx + 1];
-          const b = data[idx + 2];
-
-          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-          lumaSum += luma;
-          pixelCount += 1;
-
-          const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-          const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-
-          const nx = px / SAMPLE_W;
-          const dxPrior = nx - priorX;
-          const spatialWeight = Math.exp(-(dxPrior * dxPrior + dyPrior * dyPrior) * invSigmaSq);
-
-          let skin = 0;
-          if (luma > 35) {
-            if (cb >= 75 && cb <= 129 && cr >= 131 && cr <= 180) {
-              skin = 1.0;
-            } else if (cb >= 68 && cb <= 136 && cr >= 124 && cr <= 186) {
-              skin = 0.35;
-            }
-          }
-
-          if (skin > 0) {
-            const w = skin * spatialWeight;
-            skinSumW += w;
-            skinSumX += nx * w;
-            skinSumY += ny * w;
-          }
-
-          const pIdx = py * SAMPLE_W + px;
-          const diff = Math.abs(luma - prevLuma[pIdx]);
-          prevLuma[pIdx] = luma;
-          if (diff > 9) {
-            const mw = Math.min(diff / 36, 1) * spatialWeight;
-            motionSumW += mw;
-            motionSumX += nx * mw;
-            motionSumY += ny * mw;
-          }
-        }
-      }
-
-      const avgLuma = pixelCount > 0 ? lumaSum / pixelCount : 0;
-      let detectedX: number | null = null;
-      let detectedY: number | null = null;
-
-      if (skinSumW > 10) {
-        detectedX = skinSumX / skinSumW;
-        detectedY = skinSumY / skinSumW;
-      } else if (motionSumW > 6) {
-        detectedX = motionSumX / motionSumW;
-        detectedY = motionSumY / motionSumW;
-      } else if (avgLuma > 18 && rawAnchorRef.current) {
-        // Hold steady face lock between subtle movements even in monochrome/dim rooms
-        detectedX = rawAnchorRef.current.x;
-        detectedY = rawAnchorRef.current.y;
-      }
-
-      if (detectedX === null || detectedY === null) {
-        setFaceVisible(false);
-        if (headCalibrationOpen) {
-          setLiveSample((prev) => ({ ...prev, faceVisible: false }));
-        }
+      let pose;
+      try {
+        const first = tracker.landmarker.detectForVideo(video, now).faceLandmarks[0];
+        pose = first && tracker.readPose(first);
+      } catch {
+        window.cancelAnimationFrame(rafId);
+        stopCamera();
+        setStatus('model-error');
         return;
       }
-
+      if (!pose) {
+        setFaceVisible(false);
+        if (now - lastFace > 600 && baselineRef.current) {
+          resetBaseline();
+          smoothFaceRef.current = null;
+        }
+        if (headCalibrationOpen) setLiveSample(previous => previous.faceVisible ? { ...previous, faceVisible: false, overlay: undefined } : previous);
+        return;
+      }
       setFaceVisible(true);
-      rawAnchorRef.current = { x: detectedX, y: detectedY };
+      lastFace = now;
+      const { poseX: detectedX, poseY: detectedY, overlay, yawDeg, pitchDeg } = pose;
 
       if (!smoothFaceRef.current) {
         smoothFaceRef.current = { x: detectedX, y: detectedY };
@@ -599,7 +520,7 @@ export function HeadTrackingController() {
           baselineRef.current = { x: avgX, y: avgY };
         }
         if (headCalibrationOpen) {
-          setLiveSample({ x: cur.x, y: cur.y, dx: 0, dy: 0, faceVisible: true });
+          setLiveSample({ x: cur.x, y: cur.y, dx: 0, dy: 0, faceVisible: true, overlay, yawDeg, pitchDeg });
         }
         return;
       }
@@ -610,7 +531,7 @@ export function HeadTrackingController() {
 
       // While Calibration Modal is open, forward live posture metrics and pause page navigation
       if (headCalibrationOpen) {
-        setLiveSample({ x: cur.x, y: cur.y, dx, dy, faceVisible: true });
+        setLiveSample({ x: cur.x, y: cur.y, dx, dy, faceVisible: true, overlay, yawDeg, pitchDeg });
         return;
       }
 
@@ -661,6 +582,8 @@ export function HeadTrackingController() {
     headCalibrationOpen,
     status,
     executeGesture,
+    resetBaseline,
+    stopCamera,
   ]);
 
   if (!settings.headTrackingEnabled) {
@@ -704,13 +627,13 @@ export function HeadTrackingController() {
               ? `Okienko #${insideBoxKey} · element ${childIndex + 1}`
               : status === 'active'
                 ? faceVisible
-                  ? 'Gesty głowy aktywne'
+                  ? 'MediaPipe · gesty aktywne'
                   : 'Ustaw twarz w kadrze'
                 : status === 'starting'
-                  ? 'Uruchamianie kamery...'
+                  ? 'Uruchamiam kamerę i model…'
                   : status === 'denied'
                     ? 'Wymagana zgoda na kamerę'
-                    : 'Kamera niedostępna'}
+                    : status === 'model-error' ? 'Nie udało się uruchomić MediaPipe' : 'Kamera niedostępna'}
         </span>
         <span className="font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
           {insideBoxKey
@@ -742,7 +665,7 @@ export function HeadTrackingController() {
             </button>
           </>
         )}
-        {(status === 'denied' || status === 'unavailable') && (
+        {(status === 'denied' || status === 'unavailable' || status === 'model-error') && (
           <button
             type="button"
             onClick={startCamera}

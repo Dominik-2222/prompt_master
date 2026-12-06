@@ -8,6 +8,7 @@ from sqlite3 import IntegrityError
 from uuid import uuid4
 
 from catalog import database
+import hires
 
 
 class Problem(ValueError):
@@ -86,10 +87,12 @@ def rows(cursor):
 
 def workspace(user):
     if not user:
-        return {"bookmarks": [], "messages": [], "bookings": [], "tickets": [], "orders": []}
+        return {"bookmarks": [], "messages": [], "bookings": [], "tickets": [], "orders": [], "hires": []}
     uid = user["id"]
     with database() as con:
+        hires.process_due(con, uid)
         return {
+            "hires": hires.view(con, uid),
             "bookmarks": [row[0] for row in con.execute("SELECT profile_id FROM bookmarks WHERE user_id=?", (uid,))],
             "messages": rows(con.execute("""SELECT m.*, p.title, p.name AS provider_name, a.name AS customer_name,
                                           p.owner_id AS provider_id
@@ -97,7 +100,8 @@ def workspace(user):
                                           JOIN accounts a ON a.id=m.customer_id
                                           WHERE m.customer_id=? OR p.owner_id=? ORDER BY m.rowid""", (uid, uid))),
             "bookings": rows(con.execute("""SELECT b.*, p.title, p.name AS provider_name, a.name AS customer_name,
-                                           p.owner_id AS provider_id, (r.booking_id IS NOT NULL) AS reviewed
+                                           p.owner_id AS provider_id, p.specialty, p.city,
+                                           (r.booking_id IS NOT NULL) AS reviewed
                                            FROM bookings b JOIN profiles p ON p.id=b.profile_id
                                            JOIN accounts a ON a.id=b.customer_id
                                            LEFT JOIN reviews r ON r.booking_id=b.id
@@ -149,7 +153,9 @@ def mutate(path, method, data, user):
     with database() as con:
         # State checks and writes share the same transaction, including availability and participant checks.
         con.execute("BEGIN IMMEDIATE")
-        if resource == "bookmarks" and not key and method == "POST":
+        if resource == "hires":
+            hires.change(con, method, key, data, uid, Problem)
+        elif resource == "bookmarks" and not key and method == "POST":
             offer = target(con, text(data, "profile_id", 64, 1))
             if data.get("saved") is True and offer["active"]:
                 con.execute("INSERT OR IGNORE INTO bookmarks VALUES (?,?)", (uid, offer["id"]))
@@ -195,7 +201,7 @@ def mutate(path, method, data, user):
         elif resource == "bookings" and key and method == "PUT":
             booking = booking_party(con, key, uid)
             status = booking["status"]
-            transitions = {"pending": ("accepted", "declined"), "accepted": ("completed",),}
+            transitions = {"pending": ("accepted", "declined"), "accepted": ("completed", "cancelled"),}
             allowed = (transitions.get(status, ()) if booking["provider_id"] == uid else
                        ("cancelled",) if status in ("pending", "accepted") else ())
             action = data.get("status")
@@ -205,7 +211,8 @@ def mutate(path, method, data, user):
                  WHERE p.owner_id=? AND b.date=? AND b.time=? AND b.status='accepted'""",
                  (uid, booking["date"], booking["time"])).fetchone():
                 raise Problem(409, "Masz już potwierdzony inny termin o tej porze.")
-            con.execute("UPDATE bookings SET status=? WHERE id=?", (action, key))
+            con.execute("UPDATE bookings SET status=?,cancelled_by=? WHERE id=?",
+                        (action, uid if action in ("cancelled", "declined") else None, key))
         elif resource == "reviews" and not key and method == "POST":
             booking = booking_party(con, text(data, "booking_id", 64, 1), uid)
             rating = data.get("rating")

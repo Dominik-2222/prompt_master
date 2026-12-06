@@ -10,7 +10,7 @@ with TemporaryDirectory() as temporary:
     catalog.initialize()
     catalog.initialize()
     items = catalog.profiles()
-    assert len(items) == 12 and all(item["demo"] for item in items)
+    assert len(items) == 24 and all(item["demo"] for item in items)
     data = {"name": "Test", "title": "Projektor 1080p", "kind": "thing", "mode": "lend", "city": "Poznań",
             "availability": "Soboty", "description": "Projektor z pilotem i wejściem HDMI.", "tags": ["HDMI"]}
     created = catalog.save(data)

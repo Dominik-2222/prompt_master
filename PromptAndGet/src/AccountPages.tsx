@@ -115,7 +115,7 @@ export function InboxPage({ community, profiles, profileId, customerId }: {
   </main>
 }
 
-function BookingRow({ booking, community }: { booking: Booking; community: Community }) {
+export function BookingRow({ booking, community }: { booking: Booking; community: Community }) {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const customer = community.user?.id === booking.customer_id
@@ -134,7 +134,8 @@ function BookingRow({ booking, community }: { booking: Booking; community: Commu
     <div className="form-actions">
       {!customer && booking.status === 'pending' && <><button className="btn primary" disabled={pending} onClick={() => changeStatus('accepted')}>Potwierdź</button>
         <button className="btn quiet" disabled={pending} onClick={() => changeStatus('declined')}>Odrzuć</button></>}
-      {!customer && booking.status === 'accepted' && <button className="btn primary" disabled={pending} onClick={() => changeStatus('completed')}>Zakończ spotkanie</button>}
+      {!customer && booking.status === 'accepted' && <><button className="btn primary" disabled={pending} onClick={() => changeStatus('completed')}>Zakończ spotkanie</button>
+        <button className="btn quiet" disabled={pending} onClick={() => changeStatus('cancelled')}>Odwołaj jako oferujący</button></>}
       {customer && ['pending', 'accepted'].includes(booking.status) && <button className="btn quiet" disabled={pending} onClick={() => changeStatus('cancelled')}>Anuluj propozycję</button>}
     </div>
     {customer && booking.status === 'completed' && !booking.reviewed && <form className="fields" onSubmit={event => {

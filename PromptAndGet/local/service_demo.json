@@ -1,0 +1,122 @@
+[
+  [
+    "jan-kowalski",
+    "Jan Kowalski",
+    "Elektryk z uprawnieniami SEP do 1 kV · Instalacje i oświetlenie",
+    "elektryk",
+    12000,
+    "Krowodrza",
+    "Specjalista od awarii oświetlenia, wymiany oprawek, gniazdek oraz bezpieczników. Posiada zapasowe osprzęty i mierniki na każdą wizytę.",
+    "Elektryka"
+  ],
+  [
+    "marek-nowak",
+    "Marek Nowak",
+    "Szybkie Awarie Elektryczne i Hydrauliczne · Pogotowie 24h",
+    "hydraulik",
+    14000,
+    "Grzegórzki",
+    "Dojazd w 45 minut przy iskrzących gniazdkach, wybijających korkach, wyciekach pod zlewem i wymianie baterii. Pełna diagnostyka instalacji.",
+    "Hydraulika"
+  ],
+  [
+    "anna-zielinska",
+    "Anna Zielińska",
+    "Instalacje Domowe, Oświetlenie LED i Montaż Mebli",
+    "zlota-raczka",
+    11000,
+    "Podgórze",
+    "Precyzyjny montaż mebli, lamp, oświetlenia LED, karniszy oraz drobne prace wykończeniowe i wymiana włączników.",
+    "Montaż i naprawy"
+  ],
+  [
+    "piotr-kaminski",
+    "Piotr Kamiński",
+    "Malowanie wnętrz, gładzie gipsowe i drobne remonty",
+    "malarz",
+    13000,
+    "Nowa Huta",
+    "Malowanie mieszkań, gruntowanie, szpachlowanie ubytków oraz układanie paneli i listew przypodłogowych.",
+    "Malowanie i wykończenia"
+  ],
+  [
+    "lukasz-grabowski",
+    "Łukasz Grabowski",
+    "Serwis pralek, zmywarek, piekarników i płyt indukcyjnych",
+    "agd",
+    14000,
+    "Bronowice",
+    "Szybka diagnostyka i naprawa sprzętu AGD wszystkich popularnych marek z dojazdem do domu klienta.",
+    "Serwis AGD"
+  ],
+  [
+    "tomasz-zielinski",
+    "Tomasz Zieliński",
+    "Awaryjne otwieranie drzwi, wymiana zamków i wkładek",
+    "slusarz",
+    15000,
+    "Stare Miasto",
+    "Bezinwazyjne otwieranie zatrzaśniętych drzwi, wymiana wkładek atestowanych i regulacja zamków wielopunktowych.",
+    "Ślusarstwo"
+  ],
+  [
+    "krzysztof-wojcik",
+    "Krzysztof Wójcik",
+    "Remonty mieszkań, gładzie gipsowe, malowanie i płytki",
+    "malarz",
+    13500,
+    "Krowodrza",
+    "Kompleksowe wykończenia wnętrz, malowanie, zabudowy GK i układanie glazury podczas remontu domu.",
+    "Malowanie i wykończenia"
+  ],
+  [
+    "michal-lewandowski",
+    "Michał Lewandowski",
+    "Instalacje elektryczne w remoncie domu, rozdzielnice i LED",
+    "elektryk",
+    11500,
+    "Podgórze",
+    "Przeróbki instalacji podczas remontu, dokładanie punktów, podłączanie rozdzielnic oraz oświetlenia.",
+    "Elektryka"
+  ],
+  [
+    "robert-mazur",
+    "Robert Mazur",
+    "Przeróbki wod-kan w remoncie, biały montaż i grzejniki",
+    "hydraulik",
+    14500,
+    "Bronowice",
+    "Kompleksowa hydraulika przy remoncie łazienki i kuchni, podejścia odpływowe, stelaże podtynkowe.",
+    "Hydraulika"
+  ],
+  [
+    "karolina-dabrowska",
+    "Karolina Dąbrowska",
+    "Układanie paneli, montaż drzwi, listew i zabudów w remoncie",
+    "zlota-raczka",
+    12000,
+    "Czyżyny",
+    "Montaż paneli podłogowych, ościeżnic, listew przypodłogowych, mebli kuchennych oraz regulacja stolarki.",
+    "Montaż i naprawy"
+  ],
+  [
+    "damian-krol",
+    "Damian Król",
+    "Podłączanie płyt indukcyjnych, piekarników i zmywarek w zabudowie",
+    "agd",
+    13000,
+    "Prądnik Biały",
+    "Profesjonalny montaż sprzętu AGD do zabudowy po remoncie kuchni z wpisem do karty gwarancyjnej.",
+    "Serwis AGD"
+  ],
+  [
+    "pawel-szymanski",
+    "Paweł Szymański",
+    "Wymiana zamków antywłamaniowych, wkładek i regulacja drzwi po remoncie",
+    "slusarz",
+    14000,
+    "Dębniki",
+    "Wymiana wkładek po ekipie remontowej, montaż zamków listwowych oraz regulacja drzwi wejściowych.",
+    "Ślusarstwo"
+  ]
+]

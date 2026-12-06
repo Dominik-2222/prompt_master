@@ -2,9 +2,11 @@ import { ArrowLeft, LogOut, Plus, Settings, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { AccessibilityProvider } from './accessibility'
+import { HiredPage } from './HiredPage'
 import { AuthPage, InboxPage, SavedProfiles } from './AccountPages'
 import { useCommunity } from './community'
 import { HeadTrackingController } from './components/HeadTrackingController'
+import { MagnifierToggle, ScreenMagnifier } from './components/ScreenMagnifier'
 import { KeyboardNavigation } from './components/KeyboardNavigation'
 import { Marketplace } from './Marketplace'
 import { NoterPage } from './NoterPage'
@@ -13,8 +15,8 @@ import type { NoterResult } from './market'
 import { SupportPage } from './SupportPage'
 import { HomePage, ProfilePage, SearchPage } from './BrowsePages'
 import type { Turn } from './BrowsePages'
-import { api } from './catalog'
-import type { ChatResult, Kind, Profile } from './catalog'
+import { api, specialties } from './catalog'
+import type { ChatResult, Kind, Profile, Specialty } from './catalog'
 import { ProfileEditor } from './ProfileEditor'
 import { BookingPage, MyOffersPage, SettingsPage } from './UtilityPages'
 import type { Theme } from './UtilityPages'
@@ -50,6 +52,7 @@ export default function App() {
   const [preferredCity, setPreferredCity] = useState(() => localStorage.getItem(cityKey) || '')
   const [city, setCity] = useState(preferredCity)
   const [remote, setRemote] = useState(false)
+  const [aiSpecialty, setAiSpecialty] = useState<Specialty | ''>('')
   const [aiKind, setAiKind] = useState<Kind | ''>('')
   const [category, setCategory] = useState<Kind | ''>('')
   const [turns, setTurns] = useState<Turn[]>([])
@@ -57,7 +60,7 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem(themeKey)
-    return saved === 'light' || saved === 'dark' ? saved : 'system'
+    return saved === 'light' || saved === 'dark' || saved === 'contrast' ? saved : 'system'
   })
   const conversation = useRef<HTMLDivElement>(null)
   const lastTurn = useRef<HTMLDivElement>(null)
@@ -71,6 +74,9 @@ export default function App() {
 
   const url = new URL(location, window.location.origin)
   const [route, id] = url.pathname.split('/').filter(Boolean)
+  const requestedTrade = route === 'szukaj' ? url.searchParams.get('cat') || '' : ''
+  const linkedTrade = Object.hasOwn(specialties, requestedTrade) ? requestedTrade as Specialty : ''
+  const searchTrade = linkedTrade || aiSpecialty
   const selected = profiles.find(profile => profile.id === id)
   const active = profiles.filter(profile => profile.active)
   const mine = profiles.filter(profile => profile.owned)
@@ -78,6 +84,8 @@ export default function App() {
   const searchCity = cities.includes(city) ? city : ''
 
   const userId = community.user?.id
+  const cancellationCount = community.workspace.hires.filter(item => !item.seen).length +
+    community.workspace.bookings.filter(item => item.customer_id === userId && item.cancelled_by && item.cancelled_by !== userId && !item.cancellation_seen).length
   const incoming = community.workspace.messages.filter(message => message.sender_id !== userId).at(-1)?.id || ''
   const bookingUpdates = community.workspace.bookings.filter(booking => booking.provider_id === userId || booking.status !== 'pending')
     .map(booking => booking.id + ':' + booking.status).join(',')
@@ -107,7 +115,7 @@ export default function App() {
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const update = () => document.documentElement.classList.toggle('dark', theme === 'dark' || theme === 'system' && media.matches)
+    const update = () => document.documentElement.classList.toggle('dark', theme === 'dark' || theme === 'contrast' || theme === 'system' && media.matches)
     document.documentElement.dataset.theme = theme
     update()
     media.addEventListener('change', update)
@@ -162,15 +170,16 @@ export default function App() {
     setPending(true)
     setTurns(current => [...current, { query: message }])
     try {
-      const result = await api<ChatResult>('chat', 'POST', { query: message, city: searchCity, remote, kind: aiKind, history })
+      const result = await api<ChatResult>('chat', 'POST', { query: message, city: searchCity, remote, kind: aiKind, specialty: searchTrade, history })
       setTurns(current => [...current.slice(0, -1), { query: message, result }])
     } catch (issue) {
       setTurns(current => [...current.slice(0, -1), { query: message, error: (issue as Error).message }])
       setQuery(message)
     } finally { setPending(false) }
-  }, [aiKind, pending, remote, searchCity, turns])
+  }, [aiKind, pending, remote, searchCity, searchTrade, turns])
 
-  const linkedQuery = route === 'szukaj' ? (url.searchParams.get('q') || '').slice(0, 500).trim() : ''
+  const linkedQuery = route === 'szukaj' ? (url.searchParams.get('q') ||
+    (linkedTrade ? 'Szukam fachowca w branży ' + specialties[linkedTrade] : '')).slice(0, 500).trim() : ''
   useEffect(() => {
     if (!linkedQuery || loading || pending || lastLinkedQuery.current === linkedQuery) return
     const frame = window.requestAnimationFrame(() => {
@@ -191,16 +200,27 @@ export default function App() {
     localStorage.setItem(cityKey, value)
   }
 
+  const matched = turns.findLast(turn => turn.result?.matches?.length)?.result?.matches || []
+  const recommendations = matched.flatMap(item => {
+    const profile = active.find(value => value.id === item.id)
+    return profile ? [{ profile, reason: item.reason }] : []
+  }).slice(0, 3)
+  const isMyProfile = route === 'moje-oferty' || route === 'edytuj-profil' && !id || route === 'profil' && !id
+  const hiredTab = url.searchParams.get('tab') === 'zatrudnieni'
   const isBooking = route === 'rezerwuj' && Boolean(selected)
   let page
   if (!route) {
     page = <HomePage profiles={active} loading={loading} error={loadError} reload={() => { setLoading(true); setReload(current => current + 1) }}
       query={query} setQuery={setQuery} keyword={keyword} setKeyword={setKeyword} category={category} setCategory={setCategory}
-      askAI={value => { navigate('/szukaj'); void send(value) }} />
+      recommendations={recommendations} community={community}
+      askAI={value => { if (value) navigate('/szukaj?q=' + encodeURIComponent(value)) }} />
   } else if (route === 'szukaj') {
-    page = <SearchPage profiles={active} query={query} setQuery={setQuery} city={searchCity} setCity={setCity} remote={remote} setRemote={setRemote} kind={aiKind} setKind={setAiKind}
+    page = <SearchPage profiles={active} query={query} setQuery={setQuery} city={searchCity} setCity={setCity} remote={remote} setRemote={setRemote} kind={aiKind} setKind={setAiKind} specialty={searchTrade} setSpecialty={value => {
+        setAiSpecialty(value)
+        if (linkedTrade) navigate('/szukaj')
+      }} community={community}
       turns={turns} pending={pending} send={value => void send(value)} reset={() => { setTurns([]); setQuery('') }} conversation={conversation} />
-  } else if (route === 'profil' || route === 'fachowiec') {
+  } else if ((route === 'profil' || route === 'fachowiec') && id) {
     if (selected) page = <ProfilePage key={selected.id} profile={selected} notice={notice} community={community} />
   } else if (route === 'stworz-profil') {
     page = community.user ? <ProfileEditor key="new" canImport onSave={saved} onCancel={() => navigate('/moje-oferty')} /> :
@@ -209,9 +229,18 @@ export default function App() {
           <a className="btn quiet" href="/rejestracja?dalej=%2Fstworz-profil">Utwórz konto</a></div></section></main>
   } else if (route === 'edytuj-profil' && id) {
     if (selected?.owned) page = <ProfileEditor key={id} canImport={Boolean(community.user)} profile={selected} onSave={saved} onCancel={() => navigate('/profil/' + id)} />
-  } else if (route === 'moje-oferty' || route === 'edytuj-profil') {
-    page = <main className="wrap subpage narrow"><MyOffersPage profiles={mine} loading={loading} error={loadError} />
-      {community.user && <SavedProfiles ids={community.workspace.bookmarks} profiles={profiles} />}</main>
+  } else if (isMyProfile) {
+    page = <main className="wrap subpage narrow"><h1>Profil</h1>
+      <nav className="profile-tabs" aria-label="Zakładki profilu" data-nav-key="1" data-nav-container="true">
+        <a className="btn quiet" aria-current={!hiredTab ? 'page' : undefined} href="/profil">Moje oferty</a>
+        <a className="btn quiet" aria-current={hiredTab ? 'page' : undefined} href="/profil?tab=zatrudnieni">Zatrudnieni
+          {cancellationCount > 0 && <span className="count-badge">{cancellationCount}</span>}</a>
+      </nav>
+      {hiredTab ? <HiredPage community={community} profiles={active} unread={cancellationCount} /> : <>
+        <MyOffersPage profiles={mine} loading={loading} error={loadError} />
+        {community.user && <SavedProfiles ids={community.workspace.bookmarks} profiles={profiles} />}
+      </>}
+    </main>
   } else if (route === 'logowanie' || route === 'rejestracja') {
     const next = url.searchParams.get('dalej') || '/moje-oferty'
     const destination = next.startsWith('/') && !next.startsWith('//') && !next.includes(String.fromCharCode(92))
@@ -244,9 +273,11 @@ export default function App() {
     page = <SettingsPage theme={theme} setTheme={setTheme} cities={cities} preferredCity={cities.includes(preferredCity) ? preferredCity : ''} setPreferredCity={changePreferredCity} alerts={alerts} setAlerts={setAlerts} />
   }
 
-  return <AccessibilityProvider currentPath={location} navigate={navigate}><div className="app-shell" onClick={handleLink}>
+  return <AccessibilityProvider currentPath={location} navigate={navigate}>
     <KeyboardNavigation />
     <HeadTrackingController />
+    <ScreenMagnifier />
+    <div className="app-shell" id="magnifier-source" onClick={handleLink}>
     <header className="site-header" data-nav-key="0" data-nav-container="true">
       {isBooking ? <div className="wrap header-inner focused-header"><a className="back" href={'/profil/' + id}><ArrowLeft size={17} /> Wróć do profilu</a><Brand /></div> :
         <div className="wrap header-inner">
@@ -256,10 +287,13 @@ export default function App() {
               {path === '/wiadomosci' && unread && <span className="alert-dot" role="img" aria-label="Nowa aktywność" />}</a>)}
           </nav>
           <div className="header-actions">
+            <MagnifierToggle />
             <a className="btn quiet icon-btn" href="/ustawienia" aria-label="Ustawienia" aria-current={route === 'ustawienia' ? 'page' : undefined}><Settings size={19} /></a>
             <a className="btn quiet header-add" href="/stworz-profil" aria-label="Dodaj ofertę"><Plus size={17} /><span>Dodaj ofertę</span></a>
             {community.user ? <>
-              <a className="btn primary" href="/moje-oferty">Moje oferty</a>
+              <a className="btn primary" href={cancellationCount ? '/profil?tab=zatrudnieni' : '/profil'}>Profil
+                {cancellationCount > 0 && <span className="count-badge" aria-label={cancellationCount + ' nowe rezygnacje'}>{cancellationCount}</span>}
+              </a>
               <button className="btn quiet icon-btn" aria-label="Wyloguj" onClick={() => {
                 setSignoutError('')
                 void community.authenticate('logout').then(() => {

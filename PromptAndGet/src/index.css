@@ -127,3 +127,43 @@ input[type='checkbox'] { accent-color: var(--green); width: 17px; height: 17px; 
 @media (max-width: 590px) {
   :root:has(.gesture-panel) .nav-overlay-bar { bottom: 100px; }
 }
+
+:root[data-theme='contrast'] {
+  color-scheme: dark;
+  --ink: #fff;
+  --muted: #f0f0f0;
+  --surface: #000;
+  --paper: #080808;
+  --low: #141414;
+  --line: #eee;
+  --wash: #3a3205;
+  --green: #ffe151;
+  --green-ink: #000;
+  --green-hover: #fff08b;
+  --amber: #ffcf5a;
+  --amber-ink: #000;
+  --amber-hover: #ffe592;
+  --amber-wash: #302400;
+  --error: #fff;
+  --error-bg: #68272c;
+  --color-dark-on-surface: var(--ink);
+  --color-dark-on-surface-variant: var(--muted);
+  --color-dark-primary: var(--green);
+  --color-dark-on-primary: var(--green-ink);
+  --color-dark-outline-variant: var(--line);
+  --color-dark-surface-container-lowest: var(--paper);
+  --color-dark-surface-container-low: var(--low);
+  --color-dark-surface-container-high: var(--low);
+  --color-dark-surface-variant: var(--wash);
+}
+.magnifier { position: fixed; inset: 0; z-index: 48; pointer-events: none; }
+.screen-lens { position: fixed; width: min(330px, 72vw); height: min(220px, 46vh); overflow: hidden;
+  border: 2px solid var(--green); border-radius: 9px; background: var(--surface); box-shadow: 0 5px 25px #0005; }
+.screen-lens.large { width: min(515px, 86vw); height: min(330px, 58vh); }
+.screen-lens-viewport { position: absolute; inset: 0 auto auto 0; overflow: hidden; transform-origin: top left; }
+.screen-lens-cross { position: absolute; width: 10px; height: 10px; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  border: 1px solid var(--green); border-radius: 50%; outline: 1px solid var(--paper); }
+.magnifier-controls { position: absolute; top: 71px; right: 12px; pointer-events: auto; display: flex; align-items: center; gap: 5px; padding: 5px 8px; }
+.magnifier .magnifier-controls { position: absolute; }
+.magnifier-controls .btn { width: 31px; min-height: 31px; }
+@media (max-width: 1200px) { .magnifier-controls { top: 116px; } }

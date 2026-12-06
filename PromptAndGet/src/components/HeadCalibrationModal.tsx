@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleCheck, Focus, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FaceMeshOverlay } from '../head-pose';
 import type { HeadGestureCalibration, HeadGestureSpeed } from '../accessibility-context';
 
 type CalibrationStep = 'neutral' | 'left' | 'right' | 'down' | 'up' | 'test';
@@ -12,11 +13,14 @@ export interface LiveHeadSample {
   dx: number;
   dy: number;
   faceVisible: boolean;
+  overlay?: FaceMeshOverlay;
+  yawDeg?: number;
+  pitchDeg?: number;
 }
 
 interface HeadCalibrationModalProps {
   open: boolean;
-  cameraStatus: 'idle' | 'starting' | 'active' | 'denied' | 'unavailable';
+  cameraStatus: 'idle' | 'starting' | 'active' | 'denied' | 'unavailable' | 'model-error';
   stream: MediaStream | null;
   liveSample: LiveHeadSample;
   currentCalibration: HeadGestureCalibration;
@@ -428,7 +432,7 @@ export function HeadCalibrationModal({
           <div className="p-6 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col items-start gap-3">
             <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
               {cameraStatus === 'starting'
-                ? 'Trwa uruchamianie kamery...'
+                ? 'Trwa uruchamianie kamery i modelu MediaPipe…'
                 : 'Kamera nie jest obecnie aktywna'}
             </p>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -463,6 +467,13 @@ export function HeadCalibrationModal({
                   autoPlay
                   className="w-full h-full object-cover scale-x-[-1]"
                 />
+                {liveSample.overlay && <svg aria-hidden="true" className="absolute inset-0 w-full h-full pointer-events-none"
+                  viewBox="0 0 100 100" preserveAspectRatio="none">
+                  {[liveSample.overlay.oval, liveSample.overlay.leftEye, liveSample.overlay.rightEye, liveSample.overlay.noseBridge].map((line, index) =>
+                    <polyline key={index} points={line.map(point => `${point.x * 100},${point.y * 100}`).join(' ')}
+                      fill="none" stroke="#38e6c6" strokeWidth=".65" />)}
+                </svg>}
+
                 {/* Subtle neutral zone overlay */}
                 <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
                   <div className="w-24 h-24 rounded-full border border-white/55 bg-black/15 relative flex items-center justify-center">
@@ -478,7 +489,7 @@ export function HeadCalibrationModal({
               </div>
               <span className="font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {liveSample.faceVisible
-                  ? 'Twarz widoczna w kadrze · Kropka pokazuje wychylenie głowy'
+                  ? `Twarz widoczna · obrót ${liveSample.yawDeg ?? 0}° · pochylenie ${liveSample.pitchDeg ?? 0}°`
                   : 'Ustaw twarz przodem do kamery w równym oświetleniu'}
               </span>
             </div>

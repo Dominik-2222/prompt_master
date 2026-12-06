@@ -1,6 +1,6 @@
 # PromptAndGet
 
-**Nie marnuj. Podaj dalej.** Lokalna aplikacja, która łączy osoby szukające pomocy z osobami oferującymi rzeczy, umiejętności lub czas. Katalog i dopasowanie AI są dostępne dla gości. Konto umożliwia publikowanie ofert, zapisywanie profili, rozmowy i umawianie terminów. Aplikacja zawiera też rynek rzeczy używanych w trybie demo, NoterAI do sprawdzania list zakupów oraz dwupoziomowe skróty klawiaturowe i sterowanie ruchami głowy.
+**Nie marnuj. Podaj dalej.** Lokalna aplikacja, która łączy osoby szukające pomocy z osobami oferującymi rzeczy, umiejętności lub czas. Katalog i dopasowanie AI są dostępne dla gości. Konto umożliwia publikowanie ofert, zapisywanie profili, rozmowy i umawianie terminów. Aplikacja zawiera też rynek rzeczy używanych w trybie demo, NoterAI do sprawdzania list zakupów oraz dwupoziomowe skróty klawiaturowe, lupę, wysoki kontrast i sterowanie głową przez MediaPipe. Zlecenia i propozycje zastępstwa mają widok **Profil → Zatrudnieni**.
 
 - [Instrukcja uruchomienia, schemat SQLite i testy](DOKUMENTACJA.md)
 - [Kontekst dla modeli LLM rozwijających projekt](LLM_CONTEXT.md)

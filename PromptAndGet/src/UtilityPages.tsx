@@ -1,4 +1,4 @@
-import { Accessibility, CalendarDays, Camera, Laptop, Mail, Moon, Plus, Sun, UserRound } from 'lucide-react'
+import { Accessibility, CalendarDays, Camera, Contrast, Laptop, Mail, Moon, Plus, Sun, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { useAccessibility } from './accessibility-context'
 import { PersonBadge } from './BrowsePages'
@@ -6,6 +6,7 @@ import type { Profile } from './catalog'
 import type { Community } from './community'
 
 const themes = {
+  contrast: { name: 'Kontrastowy', description: 'Czarne tło oraz jasne i żółte elementy', icon: Contrast },
   system: { name: 'Systemowy', description: 'Używa motywu urządzenia', icon: Laptop },
   light: { name: 'Jasny', description: 'Jasne tło i zielone akcenty', icon: Sun },
   dark: { name: 'Ciemny', description: 'Ciemne tło i jaśniejszy tekst', icon: Moon },
@@ -24,7 +25,8 @@ export function BookingPage({ profile, community }: { profile: Profile; communit
   const [pending, setPending] = useState(false)
   const [saved, setSaved] = useState(false)
   const [issue, setIssue] = useState('')
-  const online = profile.bookable && Boolean(community.user)
+  const demo = profile.demo && Boolean(profile.specialty)
+  const online = (profile.bookable || demo) && Boolean(community.user)
   return <main className="wrap subpage booking-page">
     <div className="page-heading"><h1>Zaproponuj termin</h1><p>Wybierz dogodny termin. Termin potwierdza osoba z oferty.</p></div>
     <div className="two-columns">
@@ -34,7 +36,7 @@ export function BookingPage({ profile, community }: { profile: Profile; communit
         if (online) {
           setPending(true)
           try {
-            await community.change('bookings', 'POST', { profile_id: profile.id, date, time, note })
+            await community.change(demo ? 'hires' : 'bookings', 'POST', { profile_id: profile.id, date, time, note })
             setSaved(true)
           } catch (error) { setIssue((error as Error).message) }
           finally { setPending(false) }
@@ -49,10 +51,10 @@ export function BookingPage({ profile, community }: { profile: Profile; communit
           <label className="wide">Dodatkowe informacje<textarea rows={5} value={note} maxLength={1000} placeholder="Napisz, czego potrzebujesz lub jak chcesz się spotkać." onChange={event => setNote(event.target.value)} /></label>
         </div>
         {issue && <p className="error" role="alert">{issue}</p>}
-        {saved ? <p className="notice" role="status">Propozycja zapisana. <a className="text-link" href="/wiadomosci">Zobacz swoje terminy</a></p> : profile.bookable && !community.user ?
+        {saved ? <p className="notice" role="status">{demo ? 'Zlecenie demonstracyjne zapisane.' : 'Propozycja zapisana.'} <a className="text-link" href="/profil?tab=zatrudnieni">Zobacz w zakładce Zatrudnieni</a></p> : (profile.bookable || demo) && !community.user ?
           <a className="btn primary" href={'/logowanie?dalej=' + encodeURIComponent('/rezerwuj/' + profile.id)}>Zaloguj się, by wysłać propozycję</a> : <>
           {!online && !profile.contact && <p className="hint">Ta oferta nie ma kanału kontaktu do ustalenia terminu.</p>}
-          <button type="submit" className="btn primary" disabled={pending || (!online && !profile.contact)}><Mail size={17} /> {online ? 'Wyślij propozycję terminu' : 'Otwórz propozycję w poczcie'}</button>
+          <button type="submit" className="btn primary" disabled={pending || (!online && !profile.contact)}><Mail size={17} /> {online ? demo ? 'Zapisz termin demo' : 'Wyślij propozycję terminu' : 'Otwórz propozycję w poczcie'}</button>
         </>}
       </form>
       <aside className="panel content-card">
@@ -68,7 +70,7 @@ export function SettingsPage({ theme, setTheme, cities, preferredCity, setPrefer
   theme: Theme; setTheme: (theme: Theme) => void; cities: string[]; preferredCity: string; setPreferredCity: (city: string) => void
   alerts: { messages: boolean; bookings: boolean }; setAlerts: (alerts: { messages: boolean; bookings: boolean }) => void
 }) {
-  const { settings, setSetting, setHeadTrackingEnabled, openHeadCalibration, resetHeadCalibration } = useAccessibility()
+  const { settings, setSetting, setHeadTrackingEnabled, openHeadCalibration, resetHeadCalibration, magnifierEnabled, setMagnifierEnabled } = useAccessibility()
   return <main className="wrap subpage narrow">
     <div className="page-heading"><h1>Ustawienia</h1><p>Dostosuj wygląd i domyślną miejscowość wyszukiwania.</p></div>
     <section className="panel content-card" data-nav-key="1" data-nav-container="true">
@@ -87,10 +89,18 @@ export function SettingsPage({ theme, setTheme, cities, preferredCity, setPrefer
           <option value="outfit">Outfit</option><option value="atkinson">Atkinson Hyperlegible</option><option value="serif">Szeryfowy</option></select></label></div>
       <label className="check"><input type="checkbox" checked={settings.showNavNumbers} onChange={event => setSetting('showNavNumbers', event.target.checked)} /> Pokaż skróty numeryczne</label>
       <p className="hint">Naciśnij numer sekcji, a potem numer jej przycisku lub pola. 0 lub Esc wraca do widoku ogólnego.</p>
+      <div className="fields"><label>Powiększenie lupy<select value={settings.magnifierZoom}
+        onChange={event => setSetting('magnifierZoom', Number(event.target.value) as typeof settings.magnifierZoom)}>
+        <option value="1.5">1,5×</option><option value="2">2×</option><option value="2.5">2,5×</option><option value="3">3×</option>
+      </select></label></div>
+      <div className="form-actions"><button type="button" className="btn quiet" aria-pressed={magnifierEnabled} onClick={() => setMagnifierEnabled(!magnifierEnabled)}>
+        {magnifierEnabled ? 'Wyłącz lupę' : 'Włącz lupę'}</button>
+        <span className="hint">Lupa podąża za kursorem lub fokusem. Alt + plus/minus zmienia skalę.</span></div>
+
     </section>
     <section className="panel content-card" data-nav-key="3" data-nav-container="true">
       <h2><Camera size={20} /> Sterowanie ruchami głowy</h2>
-      <p>Potrzebna jest kamera i zgoda przeglądarki. Obraz jest przetwarzany na urządzeniu.</p>
+      <p>Potrzebna jest kamera i zgoda przeglądarki. MediaPipe analizuje punkty twarzy lokalnie w przeglądarce.</p>
       <label className="check"><input type="checkbox" checked={settings.headTrackingEnabled} onChange={event => setHeadTrackingEnabled(event.target.checked)} /> Włącz gesty głowy</label>
       <div className="fields"><label>Czułość<select value={settings.headTrackingSensitivity} onChange={event => setSetting('headTrackingSensitivity', event.target.value as typeof settings.headTrackingSensitivity)}>
         <option value="low">Niska</option><option value="medium">Średnia</option><option value="high">Wysoka</option></select></label>
@@ -117,9 +127,9 @@ export function SettingsPage({ theme, setTheme, cities, preferredCity, setPrefer
 
 export function MyOffersPage({ profiles, loading, error }: { profiles: Profile[]; loading: boolean; error: string }) {
   return <div className="my-offers">
-    <section className="panel content-card" data-nav-key="1" data-nav-container="true">
+    <section className="panel content-card" data-nav-key="3" data-nav-container="true">
       <span className="category-icon"><UserRound size={23} /></span>
-      <div className="page-heading"><h1>Moje oferty</h1><p>Zarządzaj ofertami zapisanymi w lokalnej bazie.</p></div>
+      <div className="page-heading"><h2>Moje oferty</h2><p>Zarządzaj ofertami zapisanymi w lokalnej bazie.</p></div>
       {loading && <p role="status">Wczytuję oferty…</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {!loading && !error && !profiles.length && <p>Nie dodano jeszcze żadnej oferty.</p>}

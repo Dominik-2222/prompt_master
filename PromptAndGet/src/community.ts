@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from './catalog'
+import type { Specialty } from './catalog'
 
 export type User = { id: string; name: string; email: string }
 type Conversation = {
@@ -9,6 +10,7 @@ type Conversation = {
 export type Message = Conversation & { id: string; sender_id: string; body: string; created_at: string }
 export type Booking = Conversation & {
   id: string; date: string; time: string; note: string; reviewed: number
+  specialty: Specialty | ''; city: string; cancelled_by: string | null; cancellation_seen: number
   status: 'pending' | 'accepted' | 'declined' | 'completed' | 'cancelled'
 }
 export type Review = { rating: number; comment: string; author: string; created_at: string }
@@ -21,8 +23,14 @@ export type Item = {
   price: number; export_id: string | null; city: string; seller: string; image: string; description: string; specs: string[]; available: number
 }
 export type Order = { id: string; items: Pick<Item, 'id' | 'title' | 'image' | 'price' | 'seller'>[]; subtotal: number; shipping: number; delivery: string; payment: string; created_at: string }
-type Workspace = { bookmarks: string[]; messages: Message[]; bookings: Booking[]; tickets: Ticket[]; orders: Order[] }
-const empty: Workspace = { bookmarks: [], messages: [], bookings: [], tickets: [], orders: [] }
+export type DemoHire = {
+  id: string; profile_id: string; title: string; provider_name: string; city: string; specialty: Specialty
+  demo_price: number | null; rating: number | null; former_name: string | null; date: string | null; time: string | null
+  seen: number; simulate_at: string | null
+  status: 'active' | 'replacement' | 'provider_cancelled' | 'client_cancelled' | 'completed'
+}
+type Workspace = { bookmarks: string[]; messages: Message[]; bookings: Booking[]; tickets: Ticket[]; orders: Order[]; hires: DemoHire[] }
+const empty: Workspace = { bookmarks: [], messages: [], bookings: [], tickets: [], orders: [], hires: [] }
 
 export function useCommunity() {
   const [user, setUser] = useState<User | null>(null)
@@ -56,13 +64,14 @@ export function useCommunity() {
     setUser(result.user)
   }
 
-  async function change<T = { ok: boolean }>(path: string, method: 'POST' | 'PUT', data: object) {
+  const refresh = useCallback(() => setRevision(current => current + 1), [])
+  const change = useCallback(async <T = { ok: boolean }>(path: string, method: 'POST' | 'PUT', data: object) => {
     const result = await api<T>(path, method, data)
-    setRevision(current => current + 1)
+    refresh()
     return result
-  }
+  }, [refresh])
 
-  return { user, ready, workspace, error, authenticate, change }
+  return { user, ready, workspace, error, authenticate, change, refresh }
 }
 
 export type Community = ReturnType<typeof useCommunity>

@@ -273,3 +273,20 @@ nav { scrollbar-width: thin; }
   .noter-stats > div { padding: 7px; }
   .noter-stats .pill { font-size: .72rem; white-space: normal; }
 }
+.theme-grid { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); }
+@media (max-width: 365px) {
+  .header-inner:not(.focused-header) { align-items: flex-start; }
+  .header-actions { gap: 3px; justify-content: flex-end; }
+  .header-actions .icon-btn, .header-actions .header-add { width: 27px; padding-inline: 3px; }
+}
+.hero-compact { max-width: 930px; }
+.hero-compact .hero-copy > p { max-width: 76ch; }
+.trades-section { padding-bottom: 27px; }
+.trade-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 8px; }
+.trade-card { padding: 11px; }
+.card-actions.paired { display: flex; flex-wrap: wrap; gap: 6px; }
+.card-actions.paired .btn { width: auto; flex: 1 0 auto; justify-content: center; }
+.hire-card h3 { margin: 0; }
+.hire-card p > svg { display: inline-block; vertical-align: middle; }
+.profile-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.count-badge { border-radius: 30px; background: var(--error-bg); color: var(--error); padding: 1px 5px; font-size: .73rem; }

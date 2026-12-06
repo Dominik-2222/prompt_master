@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 import community
 import noter
 from resume import MAX_B64, extract, redact
-from catalog import KINDS, MODES, draft, initialize, normalized, profiles, save
+from catalog import KINDS, MODES, SPECIALTIES, draft, initialize, normalized, profiles, save
 
 PORT = int(os.getenv("PROMPTANDGET_PORT", "8787"))
 LANGFLOW = os.getenv("LANGFLOW_URL", "http://127.0.0.1:7860").rstrip("/")
@@ -32,7 +32,8 @@ def post(url, payload, headers=None, timeout=100):
 def public_facts(item):
     return {**{field: item[field] for field in
                ("id", "title", "city", "availability", "description", "remote", "tags", "signals")},
-            "kind": KINDS[item["kind"]], "mode": MODES[item["mode"]]}
+            "kind": KINDS[item["kind"]], "mode": MODES[item["mode"]],
+            "specialty": item["specialty"], "specialty_label": SPECIALTIES.get(item["specialty"], "")}
 
 
 def embed(texts):
@@ -47,17 +48,40 @@ def catalogue_vectors(texts):
     return tuple(embed(texts))
 
 
+PROJECT = re.compile(r"remont(?:u|em|ow|uje|ujemy)?\s+(?:dom|mieszkan|generaln|kompleksow)|wykonczeni\w*\s+(?:dom|mieszkan)|ekip\w*\s+remont|szukam fachowcow|kilku fachowcow")
+TRADES = {
+    "elektryk": r"elektryk|gniazdk|rozdzielnic", "hydraulik": r"hydraul|wod-kan|rur[ay]",
+    "malarz": r"malowan|malarz|gladz|plytk", "agd": r"serwis agd|zmywar|piekarnik|indukcj",
+    "slusarz": r"slusarz|zamek|zamk|wkladk", "zlota-raczka": r"montaz mebl|zlot\w+ raczk|panele|listw",
+}
+
+
 def match_context(data):
+    search = " ".join(data["history"] + [data["query"]])
+    # A specific current request takes precedence over earlier project turns.
+    current = normalized(data["query"])
+    combined = normalized(search)
+    broad = (not data["kind"] or data["kind"] == "skill") and bool(PROJECT.search(current))
+    trades = {trade for trade, pattern in TRADES.items() if re.search(pattern, current)}
+    locations = {"krakow": r"krakow|krakowie|krakowa", "gdansk": r"gdansk\w*", "warszawa": r"warszaw\w*"}
+    mentioned = {city for city, pattern in locations.items() if re.search(r"\b(?:" + pattern + r")\b", combined)}
+    if data["city"]:
+        cities = {normalized(data["city"])}
+    elif broad and mentioned:
+        cities = mentioned
+    else:
+        cities = set()
+
     items = [public_facts(item) for item in profiles() if item["active"]
-             and (not data["city"] or normalized(item["city"]) == normalized(data["city"]))
+             and (not cities or normalized(item["city"]) in cities)
              and (not data["remote"] or item["remote"])
-             and (not data["kind"] or item["kind"] == data["kind"])]
+             and (not data["kind"] or item["kind"] == data["kind"])
+             and (not data["specialty"] or item["specialty"] == data["specialty"])]
     if not items:
         return {**data, "candidates": [], "retrieval": "empty"}
 
     texts = tuple(json.dumps({key: value for key, value in item.items() if key != "id"}, ensure_ascii=False)
                   for item in items)
-    search = " ".join(data["history"] + [data["query"]])
     words = set(re.findall(r"\w{3,}", normalized(search)))
     scores = [len(words & set(re.findall(r"\w{3,}", normalized(text)))) for text in texts]
     retrieval = "lexical"
@@ -70,7 +94,14 @@ def match_context(data):
     except (URLError, TimeoutError, ValueError, KeyError, IndexError):
         logging.warning("Ollama embeddings unavailable, using lexical candidate order")
     ranked = sorted(zip(scores, items), key=lambda pair: pair[0], reverse=True)
-    return {**data, "candidates": [item for _, item in ranked[:8]], "retrieval": retrieval}
+    if broad:
+        # These catalogue-backed trades provide coverage on broad renovation requests.
+        supported = [item for _, item in ranked if item["specialty"] and (not trades or item["specialty"] in trades)]
+        ids = {item["id"] for item in supported}
+        candidates = supported + [item for _, item in ranked if item["id"] not in ids]
+        return {**data, "candidates": candidates[:28], "coverage": [item["id"] for item in supported[:16]],
+                "limit": 16, "retrieval": retrieval}
+    return {**data, "candidates": [item for _, item in ranked[:8]], "limit": 3, "retrieval": retrieval}
 
 
 def trimmed(value, limit, required=False):
@@ -87,7 +118,10 @@ def chat_request(data):
     kind = trimmed(data.get("kind", ""), 12)
     if kind and kind not in KINDS:
         raise ValueError("Wybierz kategorię z katalogu.")
-    return {"operation": "match", "kind": kind, "query": trimmed(data.get("query"), 500, True),
+    specialty = trimmed(data.get("specialty", ""), 30)
+    if specialty and specialty not in SPECIALTIES:
+        raise ValueError("Wybierz specjalizację z katalogu.")
+    return {"operation": "match", "kind": kind, "specialty": specialty, "query": trimmed(data.get("query"), 500, True),
             "history": [trimmed(value, 500, True) for value in history],
             "city": trimmed(data.get("city", ""), 60), "remote": remote}
 

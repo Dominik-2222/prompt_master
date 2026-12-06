@@ -1,6 +1,6 @@
 # Dokumentacja PromptAndGet
 
-Aplikacja pomaga pożyczać rzeczy, oddawać je, wymieniać lub umawiać się na sąsiedzką pomoc. Działa na jednym komputerze. Demo zawiera 12 fikcyjnych profili z Gdańska, Krakowa i Warszawy, w tym kilka ofert online.
+Aplikacja pomaga pożyczać rzeczy, oddawać je, wymieniać lub umawiać się na sąsiedzką pomoc. Działa na jednym komputerze. Demo zawiera 24 fikcyjne profile, w tym 12 ofert z sześciu branż remontowych w Krakowie.
 
 ## Jak uruchomić ponownie na tym Macu
 
@@ -70,9 +70,9 @@ flowchart LR
 
 Flow ma cztery węzły. **Chat Input → SQLite · katalog ofert → Ollama · dopasowanie i tagi → Chat Output**.
 
-1. React wysyła pytanie, opcjonalne filtry kategorii, miejscowości i pracy online oraz do trzech poprzednich wiadomości użytkownika. API wywołuje flow z kluczem przechowywanym po stronie serwera.
+1. React wysyła pytanie, opcjonalne filtry kategorii, branży, miejscowości i pracy online oraz do trzech poprzednich wiadomości użytkownika. API wywołuje flow z kluczem przechowywanym po stronie serwera.
 2. Węzeł katalogu pobiera przez lokalne API aktywne rekordy z SQLite i stosuje wybrane filtry. Qwen3 Embedding oblicza podobieństwo semantyczne tekstu. Zgodność słów lekko podnosi wynik. Do modelu trafia maksymalnie osiem kandydatur.
-3. Qwen3.5 wybiera do trzech pasujących ofert albo zwraca pustą listę. Kod sprawdza identyfikatory oraz pochodzenie cytatu. Rezerwowy `qwen3:8b` uruchamia się, gdy Ollama zgłosi brak głównego modelu. Jeśli zawiedzie sam model embeddingowy, ranking wstępny użyje słów kluczowych, a końcową decyzję nadal podejmuje model językowy.
+3. Qwen3.5 wybiera do trzech pasujących ofert w zwykłym wyszukiwaniu albo zwraca pustą listę. Przy szerokim projekcie remontowym może pokazać do 16 ofert, z uzupełnieniem na podstawie branż, miejscowości i dostępnych wpisów w katalogu. Kod sprawdza identyfikatory oraz pochodzenie cytatu. Rezerwowy `qwen3:8b` uruchamia się, gdy Ollama zgłosi brak głównego modelu. Jeśli zawiedzie sam model embeddingowy, ranking wstępny użyje słów kluczowych, a końcową decyzję nadal podejmuje model językowy.
 4. React łączy identyfikatory z katalogiem i pokazuje osoby, opcje kontaktu i warunki. Oferty przypisane do konta obsługują trwałe rozmowy i propozycje terminów w aplikacji. Starsze oferty mogą nadal korzystać z publicznego e-maila. Wiadomości w czacie utrzymuje bieżąca karta przeglądarki. Flow ma wyłączone zapisywanie wiadomości w węzłach wejścia i wyjścia.
 5. **Zaproponuj z AI** używa tego samego flow w trybie `enrich`. Na podstawie treści oferty model proponuje krótkie tagi i konkretne wskazówki. Możesz je przyjąć, poprawić lub wpisać własne. Tagi i wskazówki trafiają do SQLite przy zapisie i są uwzględniane w następnym wyszukiwaniu.
 
@@ -80,12 +80,12 @@ Flow ma cztery węzły. **Chat Input → SQLite · katalog ofert → Ollama · d
 
 ## Struktura SQLite
 
-Plik danych to `data/promptandget.sqlite3`. Definicje zawierają [schema.sql](local/schema.sql), [migration_002.sql](local/migration_002.sql) i [migration_003.sql](local/migration_003.sql). Lokalny serwer przy uruchomieniu doprowadza bazę do wersji 3 z zachowaniem istniejących profili, kont, zamówień i dostępności przedmiotów. Migracja odświeża tytuły, ceny i szczegóły sześciu demonstracyjnych przedmiotów oraz dodaje aliasy adresów z eksportu. Jeden rekord w tabeli `profiles` zawiera ofertę i nazwę osoby, która ją składa. Indeks `profiles_catalog` obejmuje aktywność, kategorię i miejscowość.
+Plik danych to `data/promptandget.sqlite3`. Definicje zawierają [schema.sql](local/schema.sql), [migration_002.sql](local/migration_002.sql), [migration_003.sql](local/migration_003.sql) i [migration_004.sql](local/migration_004.sql). Lokalny serwer przy uruchomieniu doprowadza bazę do wersji 4 z zachowaniem istniejących profili, kont, zamówień i dostępności przedmiotów. Migracja odświeża tytuły, ceny i szczegóły sześciu demonstracyjnych przedmiotów oraz dodaje aliasy adresów z eksportu. W wersji 4 dochodzą branże, przykładowe oferty remontowe i zlecenia demonstracyjne. Jeden rekord w tabeli `profiles` zawiera ofertę i nazwę osoby, która ją składa. Indeks `profiles_catalog` obejmuje aktywność, kategorię i miejscowość.
 
 | Kolumny | Znaczenie |
 |---|---|
 | `id`, `name`, `title` | Identyfikator oferty, nazwa osoby, tytuł oferty |
-| `kind`, `mode` | Rzecz, umiejętność lub czas oraz oddanie, pożyczenie, pomoc lub wymiana |
+| `kind`, `mode`, `specialty` | Rzecz, umiejętność lub czas, sposób dzielenia oraz opcjonalna branża usługowa |
 | `city`, `availability`, `remote` | Miejscowość, opis dostępności i możliwość spotkania online |
 | `description`, `contact` | Opis oferty i opcjonalny publiczny e-mail. Osobne pole e-mail jest pomijane w danych dla modelu |
 | `tags_json`, `signals_json` | Listy do sześciu tagów i sześciu wskazówek. Przykład to `["HDMI","monitor"]` i `["24 cale","przewód w zestawie"]` |
@@ -99,6 +99,7 @@ Plik danych to `data/promptandget.sqlite3`. Definicje zawierają [schema.sql](lo
 | `bookings`, `reviews` | Propozycje i statusy terminów oraz po jednej opinii po zakończonym spotkaniu |
 | `support_tickets`, `support_messages` | Zgłoszenia lokalne, dopiski i status zamknięcia |
 | `market_items`, `market_orders` | Sześć przedmiotów z eksportu, stan dostępności i zapis cen w chwili zamówienia demo |
+| `demo_hires` | Zlecenia demonstracyjne, status, termin symulacji rezygnacji, zastępstwo i ocena |
 | `noter_searches` | Ostatnie 12 raportów NoterAI dla zalogowanego konta, z rozbiciem listy i identyfikatorami dopasowanych przedmiotów |
 
 W Terminalu możesz obejrzeć schemat i aktywne rekordy.
@@ -120,6 +121,12 @@ Jeśli nowy sygnał pasuje tylko do kilku ofert, wpisz go we wskazówkach, np. �
 - **Rynek i pomoc.** Zakładka **Używane** zawiera filtry, sortowanie, szczegóły, koszyk i plikową bazę zamówień demo. Podstrona **Pomoc i kontakt** ma FAQ i pozwala zapisywać, uzupełniać oraz zamykać zgłoszenia przypisane do konta.
 - **Skróty i kamera.** W **Ustawieniach** możesz zmienić krój i rozmiar pisma, motyw oraz widoczność numerów. Naciśnij numer sekcji, a potem numer wybranej kontrolki. W polu tekstowym cyfry nadal służą do pisania, a Esc zwalnia pole. Klawisz 0 lub Esc poza polem zamyka widok sekcji. Wybierz **Kalibruj gesty**, zezwól na kamerę i ustaw pozycję neutralną oraz cztery kierunki. Lewo i prawo zmieniają zaznaczenie, dół otwiera lub wybiera, góra cofa. Klawisz C ustawia pozycję neutralną. Kamera jest wyłączona po odświeżeniu i musi być włączona przez użytkownika. Klatki pozostają w przeglądarce. Oświetlenie i tło wpływają na rozpoznawanie ruchu.
 
+## Zatrudnieni, lupa i MediaPipe
+
+- **Profil → Zatrudnieni.** Zawiera rzeczywiste propozycje terminów i zlecenia demo. Na ofercie demonstracyjnej wybierz **Zatrudnij · demo**, a następnie **Symuluj rezygnację za 3 sekundy**. Symulacja zapisuje się po stronie SQLite. Po rezygnacji aplikacja oznaczy powiadomienie i zaproponuje dostępne zastępstwo z tej samej branży i miejscowości, jeśli istnieje. Zastępstwo można zaakceptować, oznaczyć jako wykonane i ocenić. Rzeczywista rezerwacja nadal wymaga potwierdzenia oferującego.
+- **Lupa.** Kliknij ikonę lupy w pasku lub użyj Alt + plus/minus. Lupa podąża za kursorem albo aktywną kontrolką. Pozwala wybrać skalę 1,5×–3× i duże okno. Esc ją zamyka, gdy skrót nie służy do opuszczenia pola lub widoku sekcji. W **Ustawieniach** znajdziesz tryb kontrastowy.
+- **MediaPipe.** W **Ustawieniach** wybierz **Kalibruj gesty**. Przeglądarka pobiera model i WebAssembly z lokalnego serwera dopiero po włączeniu kamery. Punkty twarzy i nagranie pozostają w pamięci przeglądarki. Kalibracja starego śledzenia wymaga powtórzenia. [Dokumentacja Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Web)
+
 ## NoterAI i rynek
 
 Otwórz **NoterAI** i wpisz do 12 pozycji. Możesz oddzielić je przecinkami, średnikami lub nowymi wierszami. Pozycje są pokazywane w kolejności z listy wraz z dostępnością, zakresem cen i filtrami. Wyniki otwierają dokładnie wskazane przedmioty w zakładce **Używane**. Koszyk jest wspólny dla obu ekranów. Wpisz np. „torbę, krzesło, tablicę, wkrętarkę”, aby sprawdzić, czy brakujące pozycje zachowują swoją kolejność.
@@ -134,6 +141,7 @@ npm run lint
 python3 local/check.py
 python3 local/check_community.py
 python3 local/check_noter.py
+python3 local/check_hires.py
 curl -fsS http://localhost:5173/api/health
 ```
 

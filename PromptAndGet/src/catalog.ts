@@ -1,6 +1,10 @@
 export const kinds = { thing: 'Rzeczy', skill: 'Umiejętności', time: 'Czas' } as const
 export const modes = { give: 'Oddam', lend: 'Pożyczę', help: 'Pomogę', swap: 'Wymienię' } as const
 
+export const specialties = { elektryk: 'Elektryka', hydraulik: 'Hydraulika', 'zlota-raczka': 'Montaż i naprawy',
+  malarz: 'Malowanie i wykończenia', agd: 'Serwis AGD', slusarz: 'Ślusarstwo' } as const
+export type Specialty = keyof typeof specialties
+
 export type Kind = keyof typeof kinds
 export type Mode = keyof typeof modes
 
@@ -9,6 +13,7 @@ export type Draft = {
   title: string
   kind: Kind
   mode: Mode
+  specialty: Specialty | ''
   city: string
   availability: string
   description: string
@@ -19,7 +24,7 @@ export type Draft = {
   signals: string[]
 }
 
-export type Profile = Draft & { id: string; updated_at: string; demo: boolean; owned: boolean; bookable: boolean }
+export type Profile = Draft & { id: string; updated_at: string; demo: boolean; demo_price: number | null; owned: boolean; bookable: boolean }
 export type Match = { id: string; reason: string }
 export type ChatResult = { matches: Match[]; model: string | null; retrieval: string }
 export type Suggestions = { tags: string[]; signals: string[]; model: string }

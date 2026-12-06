@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parent
 DATABASE = Path(os.getenv("PROMPTANDGET_DB", ROOT.parent / "data" / "promptandget.sqlite3"))
 KINDS = {"thing": "Rzeczy", "skill": "Umiejętności", "time": "Czas"}
 MODES = {"give": "Oddam", "lend": "Pożyczę", "help": "Pomogę", "swap": "Wymienię"}
+SPECIALTIES = {"elektryk": "Elektryka", "hydraulik": "Hydraulika", "zlota-raczka": "Montaż i naprawy",
+               "malarz": "Malowanie i wykończenia", "agd": "Serwis AGD", "slusarz": "Ślusarstwo"}
 TEXT_FIELDS = {"name": 60, "title": 100, "city": 60, "availability": 120, "description": 700, "contact": 150}
 
 
@@ -55,6 +57,17 @@ def initialize():
                        city=?, seller=?, description=?, specs=?, display_order=? WHERE id=?""",
                    [*item[1:10], json.dumps(item[10], ensure_ascii=False), position, item[0]])
             connection.execute("PRAGMA user_version = 3")
+
+        if version < 4:
+            apply_sql(connection, "migration_004.sql")
+            for identifier, name, title, specialty, price, district, description, label in json.loads(
+                    (ROOT / "service_demo.json").read_text()):
+                connection.execute("""INSERT OR IGNORE INTO profiles
+                    (id,name,title,kind,mode,city,availability,description,demo,tags_json,specialty,demo_price)
+                    VALUES (?,?,?,'skill','help','Kraków','Termin do uzgodnienia',?,1,?,?,?)""",
+                    (identifier, name, title, f"{description} Dzielnica: {district}.",
+                     json.dumps([label, district], ensure_ascii=False), specialty, price))
+            connection.execute("PRAGMA user_version = 4")
 
 
 def apply_sql(connection, filename):
@@ -112,6 +125,10 @@ def draft(data):
         result[field] = value
     if result["contact"] and not re.fullmatch(r"[a-zA-Z0-9._+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}", result["contact"]):
         raise ValueError("Wpisz poprawny adres e-mail.")
+    specialty = data.get("specialty", "")
+    if not isinstance(specialty, str) or specialty and specialty not in SPECIALTIES:
+        raise ValueError("Wybierz znaną specjalizację.")
+    result["specialty"] = specialty if result["kind"] == "skill" else ""
     result["tags"] = clean_list(data.get("tags", []), 6, 32)
     result["signals"] = clean_list(data.get("signals", []), 6, 64)
     return result

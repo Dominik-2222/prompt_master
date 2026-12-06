@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, kinds, modes } from './catalog'
+import { api, kinds, modes, specialties } from './catalog'
 import type { ChangeEvent } from 'react'
-import type { Draft, Kind, Mode, Profile, Suggestions } from './catalog'
+import type { Draft, Kind, Mode, Profile, Specialty, Suggestions } from './catalog'
 
 const empty: Draft = {
-  name: '', title: '', kind: 'thing', mode: 'lend', city: '', availability: '',
+  name: '', title: '', kind: 'thing', mode: 'lend', specialty: '', city: '', availability: '',
   description: '', contact: '', remote: false, active: true, tags: [], signals: [],
 }
 
@@ -96,6 +96,10 @@ export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
             <label>Sposób dzielenia się <select value={values.mode} onChange={event => update('mode', event.target.value as Mode)}>
               {Object.entries(modes).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
             </select></label>
+            {values.kind === 'skill' && <label className="wide">Branża <span className="hint">(opcjonalnie)</span><select value={values.specialty}
+              onChange={event => update('specialty', event.target.value as Specialty | '')}>
+              <option value="">Bez specjalizacji</option>{Object.entries(specialties).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+            </select></label>}
             <label className="wide">Czym się dzielisz? <input required maxLength={100} value={values.title} onChange={event => update('title', event.target.value)} placeholder="np. Wiertarka na weekend" /></label>
             <label className="wide">Opisz szczegóły <textarea required maxLength={700} rows={4} value={values.description} onChange={event => update('description', event.target.value)} placeholder="Co masz do zaoferowania? Jak wygląda odbiór lub spotkanie?" /></label>
             <label>Dostępność <input required maxLength={120} value={values.availability} onChange={event => update('availability', event.target.value)} placeholder="np. soboty po 10:00" /></label>

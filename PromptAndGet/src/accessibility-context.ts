@@ -12,7 +12,11 @@ export type HeadGestureCalibration = {
   calibratedAt?: string
 }
 
+export type MagnifierZoom = 1.5 | 2 | 2.5 | 3
+
 export type Preferences = {
+  magnifierZoom: MagnifierZoom
+  magnifierLarge: boolean
   fontSize: 'sm' | 'md' | 'lg'
   fontFamily: 'outfit' | 'atkinson' | 'serif'
   showNavNumbers: boolean
@@ -22,6 +26,8 @@ export type Preferences = {
 }
 export type Controls = {
   settings: Preferences
+  magnifierEnabled: boolean
+  setMagnifierEnabled: (enabled: boolean) => void
   setSetting: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void
   setHeadTrackingEnabled: (value: boolean) => void
   saveHeadCalibration: (value: HeadGestureCalibration) => void
