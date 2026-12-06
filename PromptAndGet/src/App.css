@@ -303,3 +303,9 @@ nav { scrollbar-width: thin; }
 .editor-steps li { padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
 .editor-steps li[aria-current] { color: var(--green); background: var(--wash); font-weight: 650; }
 .implicit-submit { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+.chat-tools input[type="number"], .noter-intro input[type="number"] {
+  width: 100%;
+  min-width: 0;
+}
+.result-facts { margin-top: .5rem; gap: .45rem .75rem; font-size: .88rem; }

@@ -1,5 +1,7 @@
 # Dokumentacja PromptAndGet
 
+Aktywna architektura 2.0, procedura migracji do PostgreSQL i aktualne benchmarki są opisane w [MECHANIZMY_APLIKACJI.md](MECHANIZMY_APLIKACJI.md). Poniższe sekcje szczegółowo opisują wcześniejszy schemat SQLite i usługi używane także przez wersję 2.0.
+
 Aplikacja pomaga pożyczać rzeczy, oddawać je, wymieniać lub umawiać się na sąsiedzką pomoc. Działa na jednym komputerze. Demo zawiera 24 fikcyjne profile, w tym 12 ofert z sześciu branż remontowych w Krakowie.
 
 ## Jak uruchomić ponownie na tym Macu

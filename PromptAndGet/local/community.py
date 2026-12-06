@@ -82,18 +82,24 @@ def required(user):
 
 
 def rows(cursor):
-    return [dict(row) for row in cursor]
+    return [{key: value for key, value in dict(row).items() if key != "rowid"} for row in cursor]
 
 
 def workspace(user):
     if not user:
-        return {"bookmarks": [], "messages": [], "bookings": [], "orders": [], "hires": []}
+        return {"bookmarks": [], "messages": [], "bookings": [], "orders": [], "hires": [], "noter_unread": 0}
     uid = user["id"]
     with database() as con:
         hires.process_due(con, uid)
+        unread = con.execute("""SELECT count(*) AS total FROM noter_notifications n
+                                JOIN noter_searches p ON p.id=n.plan_id
+                                JOIN search_documents d ON d.source=n.source AND d.source_id=n.source_id
+                                WHERE p.user_id=? AND NOT n.seen AND d.active=1 AND d.direction='offer'""",
+                             (uid,)).fetchone()["total"] if hasattr(con, "connection") else 0
         return {
+            "noter_unread": unread,
             "hires": hires.view(con, uid),
-            "bookmarks": [row[0] for row in con.execute("SELECT profile_id FROM bookmarks WHERE user_id=?", (uid,))],
+            "bookmarks": [row["profile_id"] for row in con.execute("SELECT profile_id FROM bookmarks WHERE user_id=?", (uid,))],
             "messages": rows(con.execute("""SELECT m.*, p.title, p.name AS provider_name, a.name AS customer_name,
                                           p.owner_id AS provider_id
                                           FROM messages m JOIN profiles p ON p.id=m.profile_id
@@ -128,7 +134,10 @@ def reviews(profile_id):
 
 
 def target(con, profile_id):
-    offer = con.execute("SELECT id,owner_id,active,services_json FROM profiles WHERE id=?", (profile_id,)).fetchone()
+    fields = "id,owner_id,active,services_json"
+    if hasattr(con, "connection"):
+        fields += ",direction,listing_price,price_unit"
+    offer = con.execute(f"SELECT {fields} FROM profiles WHERE id=?", (profile_id,)).fetchone()
     if not offer:
         raise Problem(404, "Oferta nie istnieje.")
     return offer
@@ -142,12 +151,16 @@ def booking_party(con, booking_id, uid):
     return booking
 
 
-def booking_details(data, services_json):
+def booking_details(data, services_json, base_price=None):
     index = data.get("service_index")
     items = json.loads(services_json)
     if index is not None and (type(index) is not int or not 0 <= index < len(items)):
         raise ValueError("Wybierz pozycję z aktualnego cennika.")
-    selected = items[index] if index is not None else {}
+    selected = items[index] if index is not None else {"name": "", "price": base_price}
+    if "expected_service" in data and (
+        data["expected_service"] != selected.get("name") or data.get("expected_price") != selected.get("price")
+    ):
+        raise Problem(409, "Cennik uległ zmianie. Odśwież formularz i wybierz aktualną cenę.")
     return text(data, "address", 200), selected.get("name", ""), selected.get("price"), text(data, "note", 1000)
 
 
@@ -162,6 +175,8 @@ def delete_account(user, password):
             raise Problem(401, "Podaj poprawne bieżące hasło.")
         for table in ("sessions", "bookmarks", "noter_searches"):
             con.execute(f"DELETE FROM {table} WHERE user_id=?", (uid,))
+        if hasattr(con, "connection"):
+            con.execute("DELETE FROM search_preferences WHERE user_id=?", (uid,))
         con.execute("DELETE FROM demo_hires WHERE user_id=?", (uid,))
         con.execute("DELETE FROM market_orders WHERE user_id=?", (uid,))
         con.execute("DELETE FROM archived_support_messages WHERE ticket_id IN (SELECT id FROM archived_support_tickets WHERE user_id=?)", (uid,))
@@ -211,15 +226,25 @@ def mutate(path, method, data, user):
                 if not exists:
                     raise Problem(404, "Nie ma takiej rozmowy.")
             elif not offer["active"]:
-                exists = con.execute("SELECT 1 FROM messages WHERE profile_id=? AND customer_id=?",
-                                     (offer["id"], customer)).fetchone()
+                exists = con.execute("""SELECT 1 FROM messages WHERE profile_id=? AND customer_id=?
+                                      UNION SELECT 1 FROM bookings WHERE profile_id=? AND customer_id=?""",
+                                     (offer["id"], customer, offer["id"], customer)).fetchone()
                 if not exists:
                     raise Problem(404, "Oferta jest ukryta.")
+            recipient = customer if offer["owner_id"] == uid else offer["owner_id"]
+            if not con.execute("SELECT 1 FROM accounts WHERE id=? AND email NOT LIKE '%@deleted.invalid'", (recipient,)).fetchone():
+                raise Problem(409, "To konto jest już niedostępne.")
+            identifier = uuid4().hex
             con.execute("INSERT INTO messages (id,profile_id,customer_id,sender_id,body) VALUES (?,?,?,?,?)",
-                        (uuid4().hex, offer["id"], customer, uid, text(data, "body", 1500, 1)))
+                        (identifier, offer["id"], customer, uid, text(data, "body", 1500, 1)))
+            return dict(con.execute("""SELECT m.id,m.profile_id,m.customer_id,m.sender_id,m.body,m.created_at,
+                        p.owner_id AS provider_id,p.name AS provider_name,p.title,a.name AS customer_name
+                        FROM messages m JOIN profiles p ON p.id=m.profile_id
+                        JOIN accounts a ON a.id=m.customer_id WHERE m.id=?""", (identifier,)).fetchone())
         elif resource == "bookings" and not key and method == "POST":
             offer = target(con, text(data, "profile_id", 64, 1))
-            if not offer["active"] or not offer["owner_id"] or offer["owner_id"] == uid:
+            offer = dict(offer)
+            if not offer["active"] or not offer["owner_id"] or offer["owner_id"] == uid or offer.get("direction") == "request":
                 raise Problem(409, "Dla tej oferty nie można utworzyć rezerwacji online.")
             day, time = text(data, "date", 10, 10), text(data, "time", 5, 5)
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", day + " " + time):
@@ -231,7 +256,8 @@ def mutate(path, method, data, user):
                                     (offer["id"], uid, day, time)).fetchone()
             if duplicate:
                 raise Problem(409, "Masz już propozycję tego terminu.")
-            address, service, price, note = booking_details(data, offer["services_json"])
+            base_price = offer.get("listing_price") if offer.get("price_unit") in ("total", "item") else None
+            address, service, price, note = booking_details(data, offer["services_json"], base_price)
             con.execute("""INSERT INTO bookings (id,profile_id,customer_id,date,time,note,address,service_name,service_price)
                            VALUES (?,?,?,?,?,?,?,?,?)""",
                         (uuid4().hex, offer["id"], uid, day, time, note, address, service, price))

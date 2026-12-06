@@ -4,9 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAccessibility } from '../accessibility-context';
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
 import type { extractHeadPoseFromLandmarks } from '../head-pose';
-import { HeadCalibrationModal, type LiveHeadSample } from './HeadCalibrationModal';
-
-type CameraStatus = 'idle' | 'starting' | 'active' | 'denied' | 'unavailable' | 'model-error';
+import { HeadCalibrationModal, type CameraStatus, type LiveHeadSample } from './HeadCalibrationModal';
 type GestureType = 'left' | 'right' | 'down' | 'up';
 
 function clearGestureHighlight() {
@@ -31,6 +29,7 @@ export function HeadTrackingController() {
   } = useAccessibility();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const calibrationVideo = useRef<HTMLVideoElement | null>(null);
   const requestId = useRef(0);
   const streamRef = useRef<MediaStream | null>(null);
   const trackerRef = useRef<{ landmarker: FaceLandmarker; readPose: typeof extractHeadPoseFromLandmarks } | null>(null);
@@ -144,6 +143,29 @@ export function HeadTrackingController() {
     if (gestureNoticeTimerRef.current !== null) window.clearTimeout(gestureNoticeTimerRef.current);
   }, []);
 
+  const startTracker = useCallback(async () => {
+    const requested = ++requestId.current;
+    setStatus('starting');
+    // Start the tracker independently of playback. Some browsers defer play() on a hidden video.
+    let timedOut = false;
+    const modelTimeout = window.setTimeout(() => {
+      timedOut = true;
+      if (requestId.current === requested) setStatus('model-error');
+    }, 12000);
+    try {
+      const { createMediaPipeFaceLandmarker, extractHeadPoseFromLandmarks: readPose } = await import('../head-pose');
+      if (requestId.current !== requested) return;
+      const { landmarker } = await createMediaPipeFaceLandmarker();
+      if (requestId.current !== requested || timedOut) { landmarker.close(); return; }
+      trackerRef.current = { landmarker, readPose };
+      setStatus('active');
+    } catch {
+      if (requestId.current === requested) setStatus('model-error');
+    } finally {
+      window.clearTimeout(modelTimeout);
+    }
+  }, []);
+
   const startCamera = useCallback(async () => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       setStatus('unavailable');
@@ -171,30 +193,13 @@ export function HeadTrackingController() {
       streamRef.current = stream;
       setPreviewStream(stream);
       stream.getVideoTracks()[0]?.addEventListener('ended', () => {
-        if (requestId.current === requested) {
+        if (streamRef.current === stream) {
           stopCamera();
           setStatus('unavailable');
         }
       }, { once: true });
 
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play().catch(() => {});
-      }
-
-      try {
-        const { createMediaPipeFaceLandmarker, extractHeadPoseFromLandmarks: readPose } = await import('../head-pose');
-        if (requestId.current !== requested) return;
-        const { landmarker } = await createMediaPipeFaceLandmarker();
-        if (requestId.current !== requested) { landmarker.close(); return; }
-        trackerRef.current = { landmarker, readPose };
-        setStatus('active');
-      } catch {
-        if (requestId.current === requested) {
-          stopCamera();
-          setStatus('model-error');
-        }
-      }
+      void startTracker();
     } catch (err) {
       if (requestId.current !== requested) return;
       const name = err instanceof DOMException ? err.name : '';
@@ -204,7 +209,12 @@ export function HeadTrackingController() {
         setStatus('unavailable');
       }
     }
-  }, [stopCamera]);
+  }, [startTracker, stopCamera]);
+
+  function retryCamera() {
+    if (streamRef.current) void startTracker();
+    else void startCamera();
+  }
 
   useEffect(() => {
     if (!settings.headTrackingEnabled) return;
@@ -216,13 +226,12 @@ export function HeadTrackingController() {
   }, [settings.headTrackingEnabled, startCamera, stopCamera]);
 
   useEffect(() => {
-    if (status === 'active' && videoRef.current && streamRef.current) {
-      if (videoRef.current.srcObject !== streamRef.current) {
-        videoRef.current.srcObject = streamRef.current;
-        videoRef.current.play().catch(() => {});
-      }
-    }
-  }, [status]);
+    const video = videoRef.current;
+    if (!video || !previewStream) return;
+    video.srcObject = previewStream;
+    void video.play().catch(() => {});
+    return () => { video.srcObject = null; };
+  }, [previewStream]);
 
   // Keyboard shortcut 'c' to reset neutral head resting posture
   useEffect(() => {
@@ -469,7 +478,8 @@ export function HeadTrackingController() {
       if (document.hidden || now - lastSampleTime < 42) return;
       lastSampleTime = now;
 
-      const video = videoRef.current;
+      const preview = headCalibrationOpen ? calibrationVideo.current : null;
+      const video = preview && preview.readyState >= 2 ? preview : videoRef.current;
       const tracker = trackerRef.current;
       if (!video || !tracker || video.readyState < 2 || video.videoWidth === 0 || lastVideoTime === video.currentTime) return;
       lastVideoTime = video.currentTime;
@@ -480,7 +490,10 @@ export function HeadTrackingController() {
         pose = first && tracker.readPose(first);
       } catch {
         window.cancelAnimationFrame(rafId);
-        stopCamera();
+        tracker.landmarker.close();
+        trackerRef.current = null;
+        setFaceVisible(false);
+        setLiveSample(previous => ({ ...previous, faceVisible: false, overlay: undefined }));
         setStatus('model-error');
         return;
       }
@@ -583,7 +596,6 @@ export function HeadTrackingController() {
     status,
     executeGesture,
     resetBaseline,
-    stopCamera,
   ]);
 
   if (!settings.headTrackingEnabled) {
@@ -598,19 +610,20 @@ export function HeadTrackingController() {
     >
       <div
         className={`relative h-9 rounded overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high shrink-0 flex items-center justify-center ${
-          status === 'active' ? 'w-12' : 'w-9'
+          previewStream ? 'w-12' : 'w-9'
         }`}
       >
         <video
           ref={videoRef}
+          aria-label="Podgląd kamery w panelu gestów"
           playsInline
           muted
           autoPlay
           className={`w-full h-full object-cover scale-x-[-1] ${
-            status === 'active' ? 'block' : 'hidden'
+            previewStream ? 'block' : 'hidden'
           }`}
         />
-        {status !== 'active' && (status === 'starting' ? <Video size={18} /> : <VideoOff size={18} />)}
+        {!previewStream && (status === 'starting' ? <Video size={18} /> : <VideoOff size={18} />)}
       </div>
 
       <div className="flex flex-col min-w-0 flex-1">
@@ -630,7 +643,7 @@ export function HeadTrackingController() {
                   ? 'MediaPipe · gesty aktywne'
                   : 'Ustaw twarz w kadrze'
                 : status === 'starting'
-                  ? 'Uruchamiam kamerę i model…'
+                  ? previewStream ? 'Kamera działa · uruchamiam rozpoznawanie' : 'Czekam na dostęp do kamery…'
                   : status === 'denied'
                     ? 'Wymagana zgoda na kamerę'
                     : status === 'model-error' ? 'Nie udało się uruchomić MediaPipe' : 'Kamera niedostępna'}
@@ -668,10 +681,10 @@ export function HeadTrackingController() {
         {(status === 'denied' || status === 'unavailable' || status === 'model-error') && (
           <button
             type="button"
-            onClick={startCamera}
+            onClick={retryCamera}
             className="px-2.5 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap shrink-0"
           >
-            Włącz kamerę
+            {previewStream ? 'Ponów rozpoznawanie' : 'Włącz kamerę'}
           </button>
         )}
         <button
@@ -697,9 +710,10 @@ export function HeadTrackingController() {
       open
       cameraStatus={status}
       stream={previewStream}
+      previewVideoRef={calibrationVideo}
       liveSample={liveSample}
       currentCalibration={settings.headGestureCalibration}
-      onStartCamera={startCamera}
+      onStartCamera={retryCamera}
       onSave={saveHeadCalibration}
       onResetDefaults={resetHeadCalibration}
       onClose={closeHeadCalibration}

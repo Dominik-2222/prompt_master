@@ -1,7 +1,9 @@
+import { AppLink } from './app-links'
 import { Accessibility, CalendarDays, Camera, Contrast, Laptop, Mail, Moon, Plus, Sun, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { priceLabel } from './market'
 import { useAccessibility } from './accessibility-context'
+import { SearchPreferences } from './SearchPreferences'
 import { PersonBadge } from './BrowsePages'
 import type { Profile } from './catalog'
 import type { Community } from './community'
@@ -29,13 +31,14 @@ export function BookingPage({ profile, community }: { profile: Profile; communit
   const [service, setService] = useState('')
   const [address, setAddress] = useState(() => localStorage.getItem(addressKey(community.user?.id)) || '')
   const chosen = service ? profile.services[Number(service)] : undefined
+  const basePrice = profile.price_unit === 'total' || profile.price_unit === 'item' ? profile.listing_price ?? null : null
   const [pending, setPending] = useState(false)
   const [saved, setSaved] = useState(false)
   const [issue, setIssue] = useState('')
   const demo = profile.demo && Boolean(profile.specialty)
   const online = (profile.bookable || demo) && Boolean(community.user)
   return <main className="wrap subpage booking-page">
-    <div className="page-heading"><h1>Zarezerwuj fachowca</h1><p>Wybierz dogodny termin. Termin potwierdza osoba z oferty.</p></div>
+    <div className="page-heading"><h1>{demo ? 'Zapisz termin' : 'Zaproponuj termin'}</h1><p>{demo ? 'Termin zapiszesz na swojej liście zleceń.' : 'Wybierz dogodny termin i przekaż propozycję do potwierdzenia.'}</p></div>
     <div className="two-columns">
       <form className="panel content-card booking-form" data-nav-key="1" data-nav-container="true" onSubmit={async event => {
         event.preventDefault()
@@ -43,7 +46,7 @@ export function BookingPage({ profile, community }: { profile: Profile; communit
         if (online) {
           setPending(true)
           try {
-            await community.change(demo ? 'hires' : 'bookings', 'POST', { profile_id: profile.id, date, time, note, address, service_index: service ? Number(service) : null })
+            await community.change(demo ? 'hires' : 'bookings', 'POST', { profile_id: profile.id, date, time, note, address, service_index: service ? Number(service) : null, expected_service: chosen?.name ?? '', expected_price: chosen?.price ?? basePrice })
             setSaved(true)
           } catch (error) { setIssue((error as Error).message) }
           finally { setPending(false) }
@@ -65,26 +68,26 @@ export function BookingPage({ profile, community }: { profile: Profile; communit
           <label className="wide">Opis problemu<textarea rows={5} value={note} maxLength={1000} placeholder="Napisz, czego potrzebujesz lub jak chcesz się spotkać." onChange={event => setNote(event.target.value)} /></label>
         </div>
         {issue && <p className="error" role="alert">{issue}</p>}
-        {saved ? <p className="notice" role="status">{demo ? 'Zlecenie demonstracyjne zapisane.' : 'Propozycja zapisana.'} <a className="text-link" href="/profil?tab=zatrudnieni">Zobacz w zakładce Zatrudnieni</a></p> : (profile.bookable || demo) && !community.user ?
-          <a className="btn primary" href={'/logowanie?dalej=' + encodeURIComponent('/rezerwuj/' + profile.id)}>Zaloguj się, by wysłać propozycję</a> : <>
+        {saved ? <p className="notice" role="status">{demo ? 'Termin zapisany w Twoich zleceniach.' : 'Propozycja zapisana.'} <AppLink className="text-link" href="/profil?tab=zatrudnieni">Zobacz w zakładce Zatrudnieni</AppLink></p> : (profile.bookable || demo) && !community.user ?
+          <AppLink className="btn primary" href={'/logowanie?dalej=' + encodeURIComponent('/rezerwuj/' + profile.id)}>{demo ? 'Zaloguj się, by zapisać termin' : 'Zaloguj się, by wysłać propozycję'}</AppLink> : <>
           {!online && !profile.contact && <p className="hint">Ta oferta nie ma kanału kontaktu do ustalenia terminu.</p>}
-          <button type="submit" className="btn primary" disabled={pending || (!online && !profile.contact)}><Mail size={17} /> {online ? demo ? 'Zapisz termin demo' : 'Wyślij propozycję terminu' : 'Otwórz propozycję w poczcie'}</button>
+          <button type="submit" className="btn primary" disabled={pending || (!online && !profile.contact)}><Mail size={17} /> {online ? demo ? 'Zapisz termin' : 'Wyślij propozycję terminu' : 'Otwórz propozycję w poczcie'}</button>
         </>}
       </form>
       <aside className="panel content-card">
         <h2>Podsumowanie</h2><div className="person"><PersonBadge profile={profile} /><div><strong>{profile.name}</strong><span>{profile.title}</span></div></div>
         <dl className="facts"><dt>Dostępność</dt><dd>{profile.availability}</dd><dt>Miejscowość</dt><dd>{profile.city}</dd>
           {date && time && <><dt>Proponowany termin</dt><dd>{date} · {time}</dd></>}
-          {chosen && <><dt>{chosen.name}</dt><dd>{priceLabel(chosen.price)}</dd></>}</dl>
+          {chosen ? <><dt>{chosen.name}</dt><dd>{priceLabel(chosen.price)}</dd></> : basePrice !== null && <><dt>Cena</dt><dd>{priceLabel(basePrice)}</dd></>}</dl>
       </aside>
     </div>
   </main>
 }
 
-export function SettingsPage({ theme, setTheme, cities, preferredCity, setPreferredCity, alerts, setAlerts, community, onDeleted, cvProfile }: {
+export function SettingsPage({ theme, setTheme, cities, preferredCity, setPreferredCity, alerts, setAlerts, community, onDeleted, cvProfile, hybrid }: {
   theme: Theme; setTheme: (theme: Theme) => void; cities: string[]; preferredCity: string; setPreferredCity: (city: string) => void
   alerts: { messages: boolean; bookings: boolean }; setAlerts: (alerts: { messages: boolean; bookings: boolean }) => void
-  community: Community; onDeleted: () => void; cvProfile?: Profile
+  community: Community; onDeleted: () => void; cvProfile?: Profile; hybrid: boolean
 }) {
   const { settings, setSetting, setHeadTrackingEnabled, openHeadCalibration, resetHeadCalibration, magnifierEnabled, setMagnifierEnabled } = useAccessibility()
   const storageKey = addressKey(community.user?.id)
@@ -132,7 +135,7 @@ export function SettingsPage({ theme, setTheme, cities, preferredCity, setPrefer
       <p className="hint">{settings.headGestureCalibration.calibrated ? 'Kalibracja zapisana w tej przeglądarce.' : 'Kalibracja pomaga dostosować gesty do Twojego zakresu ruchu.'} Lewo/prawo zmienia zaznaczenie, dół wybiera, góra cofa.</p>
     </section>
     <section className="panel content-card" data-nav-key="4" data-nav-container="true">
-      <h2>Adres zamieszkania dla wyszukiwarki AI</h2>
+      <h2>Miejscowość wyszukiwania i adres wizyty</h2>
       <label className="fields"><span>Adres do formularza wizyty (opcjonalnie)</span><input value={address} maxLength={200} onChange={event => {
         setAddress(event.target.value); localStorage.setItem(storageKey, event.target.value)
       }} /></label><p>Ustawienie zostanie zapisane w tej przeglądarce.</p>
@@ -142,14 +145,15 @@ export function SettingsPage({ theme, setTheme, cities, preferredCity, setPrefer
     </section>
     <section className="panel content-card" data-nav-key="5" data-nav-container="true">
       <h2>Twoje CV i profil fachowca</h2><p>Zaimportuj CV albo uzupełnij dane w edytorze profilu. Wyszukiwarka widzi opublikowane dane oferty.</p>
-      <a className="btn quiet" href={cvProfile ? '/edytuj-profil/' + cvProfile.id : '/stworz-profil'}>Przejdź do profilu wykonawcy</a>
+      <AppLink className="btn quiet" href={cvProfile ? '/edytuj-profil/' + cvProfile.id : '/stworz-profil'}>Przejdź do profilu wykonawcy</AppLink>
     </section>
     <section className="panel content-card" data-nav-key="6" data-nav-container="true">
       <h2>Powiadomienia i prywatność</h2>
-      <p className="hint">Włącz znacznik nowej aktywności przy zakładce Wiadomości.</p>
+      <p className="hint">Wybierz, kiedy pokazywać znacznik nowej aktywności.</p>
       <label className="check"><input type="checkbox" checked={alerts.messages} onChange={event => setAlerts({ ...alerts, messages: event.target.checked })} /> Nowe wiadomości</label>
       <label className="check"><input type="checkbox" checked={alerts.bookings} onChange={event => setAlerts({ ...alerts, bookings: event.target.checked })} /> Zmiany terminów</label>
     </section>
+    {community.user && hybrid && <SearchPreferences />}
     {community.user && <section className="panel content-card" data-nav-key="7" data-nav-container="true">
       <h2>Usuń konto</h2>
       <p>Usunie dostęp i Twoje oferty. W historii innych uczestników pozostaną zanonimizowane wpisy.</p>
@@ -173,7 +177,10 @@ export function SettingsPage({ theme, setTheme, cities, preferredCity, setPrefer
   </main>
 }
 
-export function MyOffersPage({ profiles, loading, error }: { profiles: Profile[]; loading: boolean; error: string }) {
+export function MyOffersPage({ profiles, loading, error, onArchive }: { profiles: Profile[]; loading: boolean; error: string; onArchive: (id: string) => Promise<void> }) {
+  const [selected, setSelected] = useState('')
+  const [pending, setPending] = useState(false)
+  const [issue, setIssue] = useState('')
   return <div className="my-offers">
     <section className="panel content-card" data-nav-key="3" data-nav-container="true">
       <span className="category-icon"><UserRound size={23} /></span>
@@ -181,10 +188,23 @@ export function MyOffersPage({ profiles, loading, error }: { profiles: Profile[]
       {loading && <p role="status">Wczytuję oferty…</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {!loading && !error && !profiles.length && <p>Nie dodano jeszcze żadnej oferty.</p>}
-      {profiles.length > 0 && <ul className="owned-list">{profiles.map(profile => <li key={profile.id}><a className="text-link" href={'/fachowiec/' + profile.id}>{profile.title}</a>
-        <span className="pill">{profile.active ? 'Widoczna' : 'Ukryta'}</span><a className="btn quiet" href={'/edytuj-profil/' + profile.id}>Edytuj</a>
+      {issue && <p role="alert" className="error">{issue}</p>}
+      {profiles.length > 0 && <ul className="owned-list">{profiles.map(profile => <li key={profile.id}><AppLink className="text-link" href={'/fachowiec/' + profile.id}>{profile.title}</AppLink>
+        <span className="pill">{profile.active ? 'Widoczna' : 'Ukryta'}</span><AppLink className="btn quiet" href={'/edytuj-profil/' + profile.id}>Edytuj</AppLink>
+        {selected === profile.id ? <div className="form-actions">
+          <span>Oferta zniknie z katalogu. Historia rozmów i terminów będzie dostępna.</span>
+          <button type="button" className="btn primary" disabled={pending} onClick={async () => {
+            setPending(true)
+            try { await onArchive(profile.id); setSelected('') }
+            catch (error) { setIssue((error as Error).message) }
+            finally { setPending(false) }
+          }}>Potwierdź usunięcie</button>
+          <button type="button" className="btn quiet" disabled={pending} onClick={() => setSelected('')}>Anuluj</button>
+        </div> : <button type="button" className="btn quiet" disabled={pending} onClick={() => {
+          setIssue(''); setSelected(profile.id)
+        }} aria-label={'Usuń ofertę: ' + profile.title}>Usuń</button>}
       </li>)}</ul>}
-      <div className="form-actions"><a className="btn primary" href="/stworz-profil"><Plus size={18} /> Dodaj ofertę</a></div>
+      <div className="form-actions"><AppLink className="btn primary" href="/stworz-profil"><Plus size={18} /> Dodaj ofertę</AppLink></div>
     </section>
   </div>
 }

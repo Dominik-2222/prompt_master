@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './catalog'
 import type { Specialty } from './catalog'
 
@@ -25,13 +25,15 @@ export type DemoHire = {
   address: string; service_name: string; service_price: number | null; note: string; seen: number; simulate_at: string | null
   status: 'active' | 'replacement' | 'provider_cancelled' | 'client_cancelled' | 'completed'
 }
-type Workspace = { bookmarks: string[]; messages: Message[]; bookings: Booking[]; orders: Order[]; hires: DemoHire[] }
-const empty: Workspace = { bookmarks: [], messages: [], bookings: [], orders: [], hires: [] }
+type Workspace = { bookmarks: string[]; messages: Message[]; bookings: Booking[]; orders: Order[]; hires: DemoHire[]; noter_unread: number }
+const empty: Workspace = { bookmarks: [], messages: [], bookings: [], orders: [], hires: [], noter_unread: 0 }
 
 export function useCommunity() {
   const [user, setUser] = useState<User | null>(null)
   const [ready, setReady] = useState(false)
   const [workspace, setWorkspace] = useState<Workspace>(empty)
+  const sent = useRef<Message[]>([])
+  const sessionVersion = useRef(0)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -44,17 +46,37 @@ export function useCommunity() {
 
   useEffect(() => {
     if (!user) return
-    let current = true
-    const load = () => api<Workspace>('workspace').then(data => {
-      if (current) { setWorkspace(data); setError('') }
-    }).catch(issue => { if (current) setError(issue.message) })
+    const request = new AbortController()
+    let loading = false
+    async function load() {
+      if (document.hidden || loading) return
+      loading = true
+      try {
+        const data = await api<Workspace>('workspace', 'GET', undefined, request.signal)
+        if (!request.signal.aborted) {
+          const loaded = new Set(data.messages.map(message => message.id))
+          sent.current = sent.current.filter(message => !loaded.has(message.id))
+          setWorkspace({ ...data, messages: [...data.messages, ...sent.current] })
+          setError('')
+        }
+      } catch (issue) {
+        if (!request.signal.aborted) setError((issue as Error).message)
+      } finally { loading = false }
+    }
     void load()
-    const timer = window.setInterval(() => { if (!document.hidden) void load() }, 10000)
-    return () => { current = false; window.clearInterval(timer) }
+    document.addEventListener('visibilitychange', load)
+    const timer = window.setInterval(load, 2500)
+    return () => {
+      request.abort()
+      document.removeEventListener('visibilitychange', load)
+      window.clearInterval(timer)
+    }
   }, [user, revision])
 
   async function authenticate(mode: 'login' | 'register' | 'logout' | 'delete', data: object = {}) {
     const result = await api<{ user: User | null }>('auth/' + mode, 'POST', data)
+    sessionVersion.current += 1
+    sent.current = []
     setWorkspace(empty)
     setError('')
     setUser(result.user)
@@ -67,7 +89,17 @@ export function useCommunity() {
     return result
   }, [refresh])
 
-  return { user, ready, workspace, error, authenticate, change, refresh }
+  async function sendMessage(profileId: string, customerId: string, body: string) {
+    const version = sessionVersion.current
+    const message = await api<Message>('messages', 'POST', { profile_id: profileId, customer_id: customerId, body })
+    if (version !== sessionVersion.current) return
+    sent.current.push(message)
+    setWorkspace(current => current.messages.some(entry => entry.id === message.id) ? current :
+      { ...current, messages: [...current.messages, message] })
+    refresh()
+  }
+
+  return { user, ready, workspace, error, authenticate, change, refresh, sendMessage }
 }
 
 export type Community = ReturnType<typeof useCommunity>

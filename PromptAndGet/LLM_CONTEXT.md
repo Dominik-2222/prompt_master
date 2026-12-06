@@ -1,5 +1,7 @@
 # Kontekst dla LLM rozwijających PromptAndGet
 
+Na aktualnej instalacji źródłem prawdy jest PostgreSQL. Opis 2.0, ranking i zasady migracji są w [MECHANIZMY_APLIKACJI.md](MECHANIZMY_APLIKACJI.md). Zmiany ofert aktualizują projekcję transakcyjnie. Traktuj aktywną konfigurację i healthcheck jako rozstrzygające przy odtwarzaniu środowiska.
+
 PromptAndGet realizuje hasło „Nie marnuj. Podaj dalej.”. Podstawowa ścieżka to polskie pytanie o potrzebę, krótka lista dopasowanych osób, otwarcie oferty i przejście do kontaktu. Dbaj także o katalog dostępny bez AI oraz szybkie tworzenie i edycję oferty. Zachowuj nazwę aplikacji.
 
 ## Gdzie pracować

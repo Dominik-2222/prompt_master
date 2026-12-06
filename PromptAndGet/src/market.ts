@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { Match } from './catalog'
 import { api, searchText } from './catalog'
 import type { Item } from './community'
 
@@ -78,5 +79,6 @@ export function useCart() {
 }
 
 export type Cart = ReturnType<typeof useCart>
-export type NoterPosition = { mention: string; name: string; keyword: string; category: string; ids: string[] }
-export type NoterResult = { id?: number; query: string; items: NoterPosition[] }
+export type NoterPosition = { mention: string; name: string; keyword: string; category: string; ids: string[]; alternatives?: Match[] }
+export type NoterUpdate = { source: 'profile' | 'market'; source_id: string; title: string }
+export type NoterResult = { id?: number; new_matches?: NoterUpdate[]; query: string; items: NoterPosition[]; interpretation?: 'local' | 'assisted' | 'fallback'; budget?: { limit: number; total: number; selected: { item: string; id: string; price: number }[] } }

@@ -25,7 +25,7 @@ def process_due(con, user_id):
 
 
 def view(con, user_id):
-    return [dict(row) for row in con.execute("""SELECT h.*, p.name AS provider_name,p.title,p.city,p.specialty,
+    return [{key: value for key, value in dict(row).items() if key != "rowid"} for row in con.execute("""SELECT h.*, p.name AS provider_name,p.title,p.city,p.specialty,
                         p.demo_price, former.name AS former_name
         FROM demo_hires h JOIN profiles p ON p.id=h.profile_id
         LEFT JOIN demo_hires original ON original.id=h.replaces_id

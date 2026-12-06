@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Context } from './accessibility-context'
+import { inMobile } from './app-navigation'
 import type { Controls, HeadGestureCalibration, Preferences } from './accessibility-context'
 
 const baseline: HeadGestureCalibration = {
@@ -13,17 +14,18 @@ const initial: Preferences = {
 }
 const key = 'promptandget-accessibility-v2'
 
-function load(): Preferences {
+function load(path: string): Preferences {
+  const defaults = inMobile(path) ? { ...initial, showNavNumbers: false } : initial
   try {
     const stored = localStorage.getItem(key)
     const saved = JSON.parse(stored || localStorage.getItem('promptandget-accessibility') || '{}')
     if (!stored) delete saved.headGestureCalibration
-    return { ...initial, ...saved, headGestureCalibration: { ...baseline, ...saved.headGestureCalibration }, headTrackingEnabled: false }
-  } catch { return initial }
+    return { ...defaults, ...saved, headGestureCalibration: { ...baseline, ...saved.headGestureCalibration }, headTrackingEnabled: false }
+  } catch { return defaults }
 }
 
 export function AccessibilityProvider({ currentPath, navigate, children }: Pick<Controls, 'currentPath' | 'navigate'> & { children: ReactNode }) {
-  const [settings, setSettings] = useState(load)
+  const [settings, setSettings] = useState(() => load(currentPath.split(/[?#]/, 1)[0]))
   const [magnifierEnabled, setMagnifierEnabled] = useState(false)
   const [headCalibrationOpen, setOpen] = useState(false)
   const [headTrackingCalibrateNonce, setNonce] = useState(0)

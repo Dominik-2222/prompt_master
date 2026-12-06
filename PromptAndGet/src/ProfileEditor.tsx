@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, kinds, modes, specialties } from './catalog'
+import { api, kinds, modes, priceUnits, specialties } from './catalog'
+import { analyzeCv, cvExtensions } from './cv'
+import type { CvSuggestion } from './cv'
 import type { ChangeEvent } from 'react'
 import type { Draft, Kind, Mode, Profile, Specialty, Suggestions } from './catalog'
 
@@ -9,14 +11,37 @@ const empty: Draft = {
   description: '', contact: '', remote: false, active: true, tags: [], signals: [], services: [], experience_years: null,
 }
 
-export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
-  profile?: Profile; canImport: boolean; onCancel: () => void; onSave: (profile: Profile) => void
+function draftFromCv(current: Draft, proposal?: CvSuggestion): Draft {
+  if (!proposal) return current
+  const hasSkills = Boolean(proposal.title || proposal.description || proposal.tags.length || proposal.experience_years != null)
+  return {
+    ...current,
+    kind: hasSkills ? 'skill' : current.kind,
+    mode: hasSkills ? 'help' : current.mode,
+    name: proposal.name || current.name,
+    title: proposal.title || current.title,
+    city: proposal.city || current.city,
+    description: proposal.description || current.description,
+    availability: proposal.availability || current.availability,
+    experience_years: proposal.experience_years ?? current.experience_years,
+    tags: proposal.tags.length ? proposal.tags : current.tags,
+  }
+}
+
+export function ProfileEditor({ profile, onCancel, onSave, canImport, hybrid, initialCv }: {
+  profile?: Profile; initialCv?: CvSuggestion; canImport: boolean; hybrid: boolean; onCancel: () => void; onSave: (profile: Profile) => void
 }) {
   const [step, setStep] = useState(1)
-  const [values, setValues] = useState<Draft>(profile || empty)
+  const steps = useRef<HTMLOListElement>(null)
+  const previousStep = useRef(step)
+  useEffect(() => {
+    if (previousStep.current !== step) steps.current?.focus()
+    previousStep.current = step
+  }, [step])
+  const [values, setValues] = useState(() => draftFromCv(profile || empty, initialCv))
   const [tags, setTags] = useState(values.tags.join(', '))
   const [signals, setSignals] = useState(values.signals.join('\n'))
-  const [cv, setCv] = useState<Pick<Draft, 'title' | 'description' | 'city' | 'tags'> | null>(null)
+  const [cv, setCv] = useState<CvSuggestion | null>(initialCv || null)
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null)
   const [pending, setPending] = useState<'ai' | 'cv' | 'save' | ''>('')
   const [error, setError] = useState('')
@@ -57,17 +82,14 @@ export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
     event.target.value = ''
     if (!file) return
     setError('')
-    if (file.size > 10 * 1024 * 1024) { setError('Plik CV może mieć do 10 MB.'); return }
+    setCv(null)
     setPending('cv')
     try {
-      const upload = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
-        reader.onerror = () => reject(new Error('Nie można odczytać CV.'))
-        reader.readAsDataURL(file)
-      })
-      const suggestion = await api<Pick<Draft, 'title' | 'description' | 'city' | 'tags'>>('cv', 'POST', { filename: file.name, content: upload })
-      setCv(suggestion)
+      const proposal = await analyzeCv(file)
+      setValues(current => draftFromCv(current, proposal))
+      if (proposal.tags.length) setTags(proposal.tags.join(', '))
+      setSuggestions(null)
+      setCv(proposal)
     } catch (issue) { setError((issue as Error).message) }
     finally { setPending('') }
   }
@@ -77,8 +99,8 @@ export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
       <button className="back" onClick={onCancel}>← Wróć</button>
       <div className="page-heading"><h1>{profile ? 'Edytuj profil' : 'Stwórz swój profil'}</h1>
       <p className="page-intro">Dodaj rzecz, umiejętność lub czas. Konkretny opis pomaga znaleźć osoby, które właśnie tego szukają.</p></div>
-      {!profile && <ol className="editor-steps" aria-label="Kroki tworzenia profilu">
-        {['Dane podstawowe', 'Opis i widoczność', 'Cennik usług', 'Podsumowanie'].map((label, index) =>
+      {!profile && <ol className="editor-steps" aria-label={'Tworzenie profilu, krok ' + step + ' z 4'} ref={steps} tabIndex={-1}>
+        {['Dane podstawowe', 'Opis i widoczność', 'Cena i warunki', 'Podsumowanie'].map((label, index) =>
           <li key={label} aria-current={index + 1 === step ? 'step' : undefined}>{index + 1}. {label}</li>)}
       </ol>}
       <form className="editor panel" data-nav-key="1" data-nav-container="true" onSubmit={submit}>
@@ -87,16 +109,15 @@ export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
           <h2>Dane podstawowe</h2>
           {canImport && <div className="cv-import">
             <label>Uzupełnij z CV <span className="hint">(PDF, DOCX, TXT, MD, PNG, JPG lub WebP, do 10 MB)</span>
-              <input type="file" accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp" onChange={event => void importCv(event)} />
+              <input type="file" accept={cvExtensions} onChange={event => void importCv(event)} />
             </label>
-            <p className="hint">Model wyszuka informacje do oferty. Zapiszesz dopiero to, co zaakceptujesz.</p>
+            <p className="hint">Lokalny model na serwerze odczyta CV i uzupełni formularz do Twojej edycji.</p>
             {cv && <div className="suggestions">
-              <strong>{cv.title}</strong><p>{cv.description}</p><p>{[cv.city, ...cv.tags].filter(Boolean).join(' · ')}</p>
-              <button type="button" className="btn quiet" onClick={() => {
-                setValues(current => ({ ...current, kind: 'skill', mode: 'help', title: cv.title || current.title, city: cv.city || current.city, description: cv.description || current.description }))
-                setTags(cv.tags.join(', ')); setSuggestions(null); setCv(null)
-              }}>Użyj propozycji z CV</button>
-              <button type="button" className="text-button" onClick={() => setCv(null)}>Odrzuć propozycję</button>
+              <p role="status">Uzupełniono pola danymi z CV. Sprawdź je przed zapisaniem.</p>
+              {cv.contact && cv.contact !== values.contact && <>
+                <p>{cv.contact}</p>
+                <button type="button" className="btn quiet" onClick={() => update('contact', cv.contact)}>Wstaw jako publiczny e-mail</button>
+              </>}
             </div>}
           </div>}
           <div className="fields">
@@ -105,8 +126,12 @@ export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
             <label>Kategoria <select value={values.kind} onChange={event => update('kind', event.target.value as Kind)}>
               {Object.entries(kinds).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
             </select></label>
+            {hybrid && <label>Rodzaj ogłoszenia<select value={values.direction || 'offer'}
+              onChange={event => update('direction', event.target.value as Draft['direction'])}>
+              <option value="offer">Oferuję</option><option value="request">Szukam wykonawcy lub przedmiotu</option>
+            </select></label>}
             <label>Sposób dzielenia się <select value={values.mode} onChange={event => update('mode', event.target.value as Mode)}>
-              {Object.entries(modes).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+              {Object.entries(modes).filter(([id]) => hybrid || id !== 'sell').map(([id, name]) => <option value={id} key={id}>{name}</option>)}
             </select></label>
             {values.kind === 'skill' && <label className="wide">Branża <span className="hint">(opcjonalnie)</span><select value={values.specialty}
               onChange={event => update('specialty', event.target.value as Specialty | '')}>
@@ -151,6 +176,19 @@ export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
           </div>
         </fieldset>
         <fieldset hidden={!profile && step !== 3} disabled={Boolean(pending) || !profile && step !== 3}>
+          {hybrid && <div className="fields">
+            <label>{values.direction === 'request' ? 'Budżet (zł)' : 'Cena ogłoszenia (zł)'} <span className="hint">(opcjonalnie)</span>
+              <input type="number" min="0" max="1000000" step="0.01" value={values.listing_price == null ? '' : values.listing_price / 100}
+                onChange={event => update('listing_price', event.target.value ? Math.round(Number(event.target.value) * 100) : null)} />
+            </label>
+            <label>Jednostka ceny<select value={values.price_unit || 'total'}
+              onChange={event => update('price_unit', event.target.value as Draft['price_unit'])}>
+              {Object.entries(priceUnits).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select></label>
+            <label>{values.direction === 'request' ? 'Potrzebna liczba sztuk' : 'Dostępna liczba sztuk'}
+              <input type="number" min="0" max="100000" required value={values.quantity_available ?? 1}
+                onChange={event => update('quantity_available', Number(event.target.value))} /></label>
+          </div>}
           {values.kind === 'skill' && <section className="metadata" id="cennik">
             <h2>Cennik usług</h2>
             {values.services.map((service, index) => <div className="fields service-editor" key={index}>
@@ -166,7 +204,7 @@ export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
             </div>)}
             {values.services.length < 8 && <button type="button" className="btn quiet" onClick={() => update('services', [...values.services, { name: '', price: 0 }])}>Dodaj usługę</button>}
           </section>}
-          {values.kind !== 'skill' && !profile && <p className="hint">Cennik dotyczy ofert umiejętności.</p>}
+          {values.kind !== 'skill' && !profile && !hybrid && <p className="hint">Cennik dotyczy ofert umiejętności.</p>}
         </fieldset>
         {!profile && step === 4 && <section className="metadata">
           <h2>Profil gotowy do publikacji</h2>
@@ -180,7 +218,7 @@ export function ProfileEditor({ profile, onCancel, onSave, canImport }: {
           <button className="btn primary" type="submit" disabled={Boolean(pending)}>{profile ? 'Zapisz profil' : step === 4 ? 'Utwórz profil' : 'Dalej'}</button>
           <button type="button" className="btn quiet" onClick={onCancel}>Anuluj</button>
         </div>
-        <p role="status">{pending === 'ai' ? 'Lokalny model analizuje opis…' : pending === 'cv' ? 'Analizuję CV na tym urządzeniu…' : pending === 'save' ? 'Zapisuję profil…' : ''}</p>
+        <p role="status">{pending === 'ai' ? 'Lokalny model analizuje opis…' : pending === 'cv' ? 'Lokalny model na serwerze analizuje CV…' : pending === 'save' ? 'Zapisuję profil…' : ''}</p>
         {error && <p className="error" role="alert">{error}</p>}
       </form>
     </main>

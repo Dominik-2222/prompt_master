@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+from copy import deepcopy
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -12,6 +13,9 @@ from dotenv import dotenv_values
 HERE = Path(__file__).resolve().parent
 BASE = os.getenv("LANGFLOW_URL", "http://127.0.0.1:7860") + "/api/v1"
 FLOW_ID = "c425499a-7217-4e31-beb4-e97736f30a6d"
+
+
+INTELLIGENCE_IDS = {'query': '2efd2d65-9a67-4828-882e-e6dbcc7314ca', 'listing': '0b97901e-9f59-4591-a1a6-876c081656b0', 'profile': '6b350d8f-7f16-4f96-b08e-be4957d029af', 'explain': '345e9f6c-181d-4897-8bff-fb9d262427c2', 'solution': 'd1ce6849-8f84-4fac-a706-f6f71419653c'}
 
 
 def api(path, payload=None, method=None, token=None):
@@ -46,6 +50,20 @@ def graph_node(node, kind):
     }}
 
 
+def publish(export, filename, token):
+    (HERE / (filename + ".json")).write_text(json.dumps(export, ensure_ascii=False, indent=2) + "\n")
+    try:
+        api("/flows/" + export["id"], {key: export[key] for key in ("name", "description", "data", "endpoint_name")},
+            method="PATCH", token=token)
+    except HTTPError as error:
+        if error.code not in (403, 404):
+            raise
+        if filename == "PromptAndGet" and len(sys.argv) > 1 and not sys.argv[1].startswith("--"):
+            original = api("/flows/" + sys.argv[1], token=token)
+            export["folder_id"] = original["folder_id"]
+        api("/flows/", export, token=token)
+
+
 def main():
     env = dotenv_values(HERE.parent / ".env")
     credentials = urlencode({
@@ -75,18 +93,28 @@ def main():
     export = {"name": "PromptAndGet · lokalne dopasowanie", "endpoint_name": "promptandget",
               "description": "Aktywne oferty SQLite → lokalne wyszukiwanie i dobór w Ollamie. Obsługuje też sugestie tagów.",
               "id": FLOW_ID, "data": data, "is_component": False, "last_tested_version": "1.13.5"}
-    (HERE / "PromptAndGet.json").write_text(json.dumps(export, ensure_ascii=False, indent=2) + "\n")
-    try:
-        api("/flows/" + FLOW_ID, {key: export[key] for key in ("name", "description", "data", "endpoint_name")},
-            method="PATCH", token=token)
-    except HTTPError as error:
-        if error.code not in (403, 404):
-            raise
-        if len(sys.argv) > 1:
-            original = api("/flows/" + sys.argv[1], token=token)
-            export["folder_id"] = original["folder_id"]
-        api("/flows/", export, token=token)
-
+    if "--intelligence-only" not in sys.argv:
+        publish(export, "PromptAndGet", token)
+    custom = api("/custom_component", {"code": (HERE / "intelligence.py").read_text()}, token=token)
+    for task, title in (
+        ("query", "Query Intelligence"), ("listing", "Listing Intelligence"),
+        ("profile", "Profile Intelligence"), ("explain", "Explainable Recommendations"),
+        ("solution", "Solution Builder"),
+    ):
+        component = graph_node(deepcopy(custom["data"]), custom["type"])
+        component["data"]["node"]["template"]["task"]["value"] = task
+        for index, node in enumerate((first, component, last)):
+            node["position"] = node["positionAbsolute"] = {"x": index * 400, "y": 0}
+            node["selected"] = False
+        graph = {
+            "name": "PromptAndGet · " + title, "endpoint_name": "pag-" + task,
+            "description": "Lokalna analiza w Ollamie. Wynik w JSON.", "is_component": False,
+            "last_tested_version": "1.13.5", "id": INTELLIGENCE_IDS[task],
+            "data": {"nodes": [first, component, last], "edges": [
+                edge(first, component, "message", "request"), edge(component, last, "message", "input_value")
+            ], "viewport": {"x": 40, "y": 80, "zoom": 0.75}},
+        }
+        publish(graph, title.replace(" ", ""), token)
     config = HERE.parent / ".env.local"
     if not (dotenv_values(config).get("LANGFLOW_API_KEY") or os.getenv("LANGFLOW_API_KEY")):
         key = api("/api_key/", {"name": "PromptAndGet lokalnie"}, token=token)["api_key"]

@@ -1,8 +1,10 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleCheck, Focus, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { FaceMeshOverlay } from '../head-pose';
 import type { HeadGestureCalibration, HeadGestureSpeed } from '../accessibility-context';
+
+export type CameraStatus = 'idle' | 'starting' | 'active' | 'denied' | 'unavailable' | 'model-error';
 
 type CalibrationStep = 'neutral' | 'left' | 'right' | 'down' | 'up' | 'test';
 type GestureDir = 'left' | 'right' | 'down' | 'up';
@@ -20,8 +22,9 @@ export interface LiveHeadSample {
 
 interface HeadCalibrationModalProps {
   open: boolean;
-  cameraStatus: 'idle' | 'starting' | 'active' | 'denied' | 'unavailable' | 'model-error';
+  cameraStatus: CameraStatus;
   stream: MediaStream | null;
+  previewVideoRef: RefObject<HTMLVideoElement | null>;
   liveSample: LiveHeadSample;
   currentCalibration: HeadGestureCalibration;
   onStartCamera: () => void;
@@ -47,6 +50,7 @@ export function HeadCalibrationModal({
   open,
   cameraStatus,
   stream,
+  previewVideoRef,
   liveSample,
   currentCalibration,
   onStartCamera,
@@ -55,7 +59,6 @@ export function HeadCalibrationModal({
   onClose,
 }: HeadCalibrationModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
 
   const [step, setStep] = useState<CalibrationStep>('neutral');
   const [neutralSamples, setNeutralSamples] = useState<{ x: number; y: number }[]>([]);
@@ -116,12 +119,12 @@ export function HeadCalibrationModal({
 
   // Attach live camera stream to modal video preview
   useEffect(() => {
-    if (!open || cameraStatus !== 'active' || !stream || !previewVideoRef.current) return;
-    if (previewVideoRef.current.srcObject !== stream) {
-      previewVideoRef.current.srcObject = stream;
-      previewVideoRef.current.play().catch(() => {});
-    }
-  }, [open, cameraStatus, stream]);
+    const video = previewVideoRef.current;
+    if (!open || !stream || !video) return;
+    video.srcObject = stream;
+    void video.play().catch(() => {});
+    return () => { video.srcObject = null; };
+  }, [open, stream, previewVideoRef]);
 
   useEffect(() => () => {
     if (stepAdvanceTimerRef.current !== null) window.clearTimeout(stepAdvanceTimerRef.current);
@@ -375,6 +378,28 @@ export function HeadCalibrationModal({
     onClose();
   };
 
+  const cameraMessage = <div className="p-5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col items-start gap-3">
+    <p role="status" className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+      {cameraStatus === 'starting' ? stream ? 'Uruchamiam rozpoznawanie twarzy…' : 'Czekam na dostęp do kamery…'
+        : cameraStatus === 'model-error' ? 'Rozpoznawanie twarzy jest chwilowo niedostępne.'
+        : cameraStatus === 'denied' ? 'Przeglądarka zablokowała dostęp do kamery.'
+        : 'Kamera jest niedostępna.'}
+    </p>
+    {!stream && <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+      Zezwól na dostęp w ustawieniach witryny albo ustaw progi ręcznie.
+    </p>}
+    <div className="flex flex-wrap items-center gap-3">
+      {cameraStatus !== 'starting' && <button type="button" onClick={onStartCamera}
+        className="px-4 py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer">
+        {stream ? 'Ponów rozpoznawanie' : 'Włącz kamerę'}
+      </button>}
+      {step !== 'test' && <button type="button" onClick={() => setStep('test')}
+        className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer">
+        Ustaw progi ręcznie
+      </button>}
+    </div>
+  </div>;
+
   return (
     <dialog ref={dialogRef} aria-labelledby="head-calibration-title"
       onCancel={event => { event.preventDefault(); onClose(); }}
@@ -428,40 +453,15 @@ export function HeadCalibrationModal({
           )}
         </div>
 
-        {cameraStatus !== 'active' ? (
-          <div className="p-6 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col items-start gap-3">
-            <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-              {cameraStatus === 'starting'
-                ? 'Trwa uruchamianie kamery i modelu MediaPipe…'
-                : 'Kamera nie jest obecnie aktywna'}
-            </p>
-            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Zezwól przeglądarce na dostęp do kamery lub przejdź od razu do ręcznego dopasowania progów i tempa reakcji.
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={onStartCamera}
-                className="px-4 py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
-              >
-                Włącz kamerę
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep('test')}
-                className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg cursor-pointer"
-              >
-                Ustaw progi ręcznie
-              </button>
-            </div>
-          </div>
-        ) : (
+        {!stream && cameraMessage}
+        {stream && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-center">
             {/* Live camera + directional crosshair */}
             <div className="flex flex-col gap-2">
               <div className="relative aspect-[4/3] w-full rounded overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high">
                 <video
                   ref={previewVideoRef}
+                  aria-label="Podgląd kamery w kalibracji"
                   playsInline
                   muted
                   autoPlay
@@ -490,12 +490,12 @@ export function HeadCalibrationModal({
               <span className="font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {liveSample.faceVisible
                   ? `Twarz widoczna · obrót ${liveSample.yawDeg ?? 0}° · pochylenie ${liveSample.pitchDeg ?? 0}°`
-                  : 'Ustaw twarz przodem do kamery w równym oświetleniu'}
+                  : cameraStatus === 'active' ? 'Ustaw twarz przodem do kamery w równym oświetleniu' : 'Podgląd z kamery'}
               </span>
             </div>
 
             {/* Active step prompt / test pad */}
-            {step === 'neutral' ? (
+            {cameraStatus !== 'active' ? cameraMessage : step === 'neutral' ? (
               <div className="p-5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col gap-3">
                 <div className="flex items-center justify-between">
                   <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">

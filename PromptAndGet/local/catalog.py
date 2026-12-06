@@ -10,14 +10,20 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parent
 DATABASE = Path(os.getenv("PROMPTANDGET_DB", ROOT.parent / "data" / "promptandget.sqlite3"))
 KINDS = {"thing": "Rzeczy", "skill": "Umiejętności", "time": "Czas"}
-MODES = {"give": "Oddam", "lend": "Pożyczę", "help": "Pomogę", "swap": "Wymienię"}
+MODES = {"give": "Oddam", "lend": "Pożyczę", "help": "Pomogę", "swap": "Wymienię", "sell": "Sprzedam"}
 SPECIALTIES = {"elektryk": "Elektryka", "hydraulik": "Hydraulika", "zlota-raczka": "Montaż i naprawy",
                "malarz": "Malowanie i wykończenia", "agd": "Serwis AGD", "slusarz": "Ślusarstwo"}
 TEXT_FIELDS = {"name": 60, "title": 100, "city": 60, "availability": 120, "description": 700, "contact": 150}
+CONTACT_EMAIL = re.compile(r"[a-zA-Z0-9._+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
 
 
 @contextmanager
 def database():
+    if os.getenv("PROMPTANDGET_POSTGRES_URL"):
+        import postgres_store
+        with postgres_store.database() as connection:
+            yield postgres_store.Repository(connection)
+        return
     connection = sqlite3.connect(DATABASE)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
@@ -29,6 +35,10 @@ def database():
 
 
 def initialize():
+    if os.getenv("PROMPTANDGET_POSTGRES_URL"):
+        with database() as connection:
+            connection.execute("SELECT id FROM profiles LIMIT 1")
+        return
     DATABASE.parent.mkdir(parents=True, exist_ok=True)
     with database() as connection:
         connection.execute("PRAGMA journal_mode = WAL")
@@ -83,6 +93,9 @@ def initialize():
         if version < 7:
             apply_sql(connection, "migration_007.sql")
             connection.execute("PRAGMA user_version = 7")
+        if version < 8:
+            connection.execute("ALTER TABLE profiles ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1))")
+            connection.execute("PRAGMA user_version = 8")
 
 
 def apply_sql(connection, filename):
@@ -93,10 +106,15 @@ def apply_sql(connection, filename):
 
 def profile(row, user_id=None):
     result = dict(row)
+    result.pop("rowid", None)
+    result.pop("archived", None)
     owner = result.pop("owner_id")
+    for field, value in (("direction", "offer"), ("listing_price", None), ("price_unit", "total"), ("quantity_available", 1)):
+        result.setdefault(field, value)
     result["demo_meta"] = json.loads(result.pop("demo_meta_json")) or None
-    result["owned"] = not result["demo"] and (owner is None or owner == user_id)
-    result["bookable"] = owner is not None and owner != user_id
+    result["owned"] = not result["demo"] and owner is not None and owner == user_id
+    result["messageable"] = owner is not None and owner != user_id
+    result["bookable"] = result["messageable"] and result["direction"] == "offer"
     for field in ("tags", "signals", "services"):
         result[field] = json.loads(result.pop(field + "_json"))
     for field in ("active", "remote", "demo"):
@@ -107,7 +125,7 @@ def profile(row, user_id=None):
 def profiles(user_id=None):
     with database() as connection:
         return [profile(row, user_id) for row in connection.execute("""
-            SELECT * FROM profiles WHERE active=1 OR (demo=0 AND (owner_id IS NULL OR owner_id=?))
+            SELECT * FROM profiles WHERE archived=0 AND (active=1 OR (demo=0 AND owner_id=?))
             ORDER BY demo, updated_at DESC, rowid
             """, (user_id,))]
 
@@ -139,7 +157,7 @@ def draft(data):
         if not isinstance(value, bool):
             raise ValueError("Sprawdź ustawienia dostępności.")
         result[field] = value
-    if result["contact"] and not re.fullmatch(r"[a-zA-Z0-9._+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}", result["contact"]):
+    if result["contact"] and not CONTACT_EMAIL.fullmatch(result["contact"]):
         raise ValueError("Wpisz poprawny adres e-mail.")
     specialty = data.get("specialty", "")
     if not isinstance(specialty, str) or specialty and specialty not in SPECIALTIES:
@@ -168,10 +186,31 @@ def draft(data):
 
 def save(data, identifier=None, user_id=None):
     values = draft(data)
+    if values["mode"] == "sell" and not os.getenv("PROMPTANDGET_POSTGRES_URL"):
+        raise ValueError("Dodawanie sprzedaży wymaga aktywnej bazy PostgreSQL.")
+    for flag in ("remote", "active"):
+        values[flag] = int(values[flag])
     for field in ("tags", "signals", "services"):
         values[field + "_json"] = json.dumps(values.pop(field), ensure_ascii=False)
-    columns = list(values)
     with database() as connection:
+        if os.getenv("PROMPTANDGET_POSTGRES_URL"):
+            direction = data.get("direction", "offer")
+            unit = data.get("price_unit", "total")
+            price = data.get("listing_price")
+            quantity = data.get("quantity_available", 1)
+            if direction not in ("offer", "request") or unit not in ("total", "item", "hour", "day"):
+                raise ValueError("Sprawdź kierunek ogłoszenia i jednostkę ceny.")
+            if price is not None and (type(price) is not int or not 0 <= price <= 100_000_000):
+                raise ValueError("Podaj poprawną cenę.")
+            if type(quantity) is not int or not 0 <= quantity <= 100_000:
+                raise ValueError("Podaj poprawną liczbę sztuk.")
+            if values["mode"] == "give" and (price not in (None, 0) or any(
+                entry["price"] for entry in json.loads(values["services_json"])
+            )):
+                raise ValueError("Ogłoszenie „Oddam” może być tylko bezpłatne.")
+            connection.execute("BEGIN IMMEDIATE")
+            values.update(direction=direction, price_unit=unit, listing_price=price, quantity_available=quantity)
+        columns = list(values)
         if identifier is None:
             identifier = uuid4().hex
             placeholders = ",".join("?" for _ in columns)
@@ -180,10 +219,19 @@ def save(data, identifier=None, user_id=None):
         else:
             assignments = ",".join(f"{column}=?" for column in columns)
             updated = connection.execute(f"""UPDATE profiles SET {assignments}, updated_at=CURRENT_TIMESTAMP
-                                         WHERE id=? AND demo=0 AND (owner_id IS NULL OR owner_id=?)""", (*values.values(), identifier, user_id))
+                                         WHERE id=? AND demo=0 AND archived=0 AND owner_id=?""", (*values.values(), identifier, user_id))
             if not updated.rowcount:
                 raise KeyError(identifier)
         return profile(connection.execute("SELECT * FROM profiles WHERE id=?", (identifier,)).fetchone(), user_id)
+
+
+def archive(identifier, user_id):
+    with database() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        changed = connection.execute("""UPDATE profiles SET active=0,archived=1,updated_at=CURRENT_TIMESTAMP
+                                      WHERE id=? AND owner_id=? AND demo=0 AND archived=0""", (identifier, user_id))
+        if not changed.rowcount:
+            raise KeyError(identifier)
 
 
 def normalized(text):

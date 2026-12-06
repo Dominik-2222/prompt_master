@@ -1,5 +1,5 @@
 export const kinds = { thing: 'Rzeczy', skill: 'Umiejętności', time: 'Czas' } as const
-export const modes = { give: 'Oddam', lend: 'Pożyczę', help: 'Pomogę', swap: 'Wymienię' } as const
+export const modes = { give: 'Oddam', lend: 'Pożyczę', help: 'Pomogę', swap: 'Wymienię', sell: 'Sprzedam' } as const
 
 export const specialties = { elektryk: 'Elektryka', hydraulik: 'Hydraulika', 'zlota-raczka': 'Montaż i naprawy',
   malarz: 'Malowanie i wykończenia', agd: 'Serwis AGD', slusarz: 'Ślusarstwo' } as const
@@ -25,17 +25,29 @@ export type Draft = {
   tags: string[]
   signals: string[]
   experience_years: number | null
+  direction?: 'offer' | 'request'
+  price_unit?: 'total' | 'item' | 'hour' | 'day'
+  listing_price?: number | null
+  quantity_available?: number
   services: Service[]
 }
 
-export type Profile = Draft & { id: string; updated_at: string; demo: boolean; demo_price: number | null; demo_meta: { distance: number; time: string; today: boolean; credential: string } | null; owned: boolean; bookable: boolean }
-export type Match = { id: string; reason: string }
-export type ChatResult = { matches: Match[]; model: string | null; retrieval: string }
+export type Profile = Draft & { id: string; updated_at: string; demo: boolean; demo_price: number | null; demo_meta: { distance: number; time: string; today: boolean; credential: string } | null; owned: boolean; bookable: boolean; messageable: boolean }
+export const transactions: Record<string, string> = { sell: 'Sprzedaż', give: 'Oddanie', lend: 'Wypożyczenie', help: 'Pomoc lub usługa', swap: 'Wymiana' }
+export const priceUnits: Record<string, string> = { total: 'za całość', item: 'za sztukę', hour: 'za godzinę', day: 'za dzień' }
+export type SearchFilters = { max_price: number | null; max_km: number | null; mode: string; direction?: string }
+export type Requirements = SearchFilters & { city: string; date: string; time?: string; remote?: boolean; weekend: boolean; technical: string[]; path: string; issue: string }
+export type Match = {
+  id: string; reason: string; source?: 'profile' | 'market'; title?: string; city?: string;
+  price?: number | null; price_unit?: string; direction?: string; availability?: string; transaction?: string; distance_km?: number | null; score?: number
+}
+export type ChatResult = { matches: Match[]; model: string | null; retrieval: string; requirements?: Requirements }
 export type Suggestions = { tags: string[]; signals: string[]; model: string }
 
-export async function api<T>(path: string, method = 'GET', data?: object): Promise<T> {
+export async function api<T>(path: string, method = 'GET', data?: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch('/api/' + path, {
     method,
+    signal,
     headers: data ? { 'Content-Type': 'application/json' } : undefined,
     body: data ? JSON.stringify(data) : undefined,
   })

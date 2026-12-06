@@ -2,11 +2,14 @@
 import base64
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.error import URLError
+from unittest.mock import patch
 
 import catalog
 import community
 import noter
-from resume import extract
+from resume import extract, redact
+from server import read_cv
 
 
 def run():
@@ -26,7 +29,36 @@ def run():
                 {"segment": 1, "mention": "torbę", "name": "Torba", "keyword": "torba", "category": "", "ids": [bicycle]},
             ]}
 
+        plain = noter.search("Chcę krzesło i monitor; lampę, rower", total_budget=45000)
+        assert plain["interpretation"] == "local"
+        assert [x["name"] for x in plain["items"]] == ["Krzesło", "Monitor", "Lampa", "Rower"]
+        assert [x["id"] for x in plain["budget"]["selected"]] == ["lampa-kreslarska-mosiadz"]
+        assert not noter.search("krzesło do 300,50 zł")["items"][0]["ids"]
+        assert not noter.search("wiertaka 18 V 5 Ah")["items"][0]["ids"]
+        assert noter.search("wiertaka 20 V 5 Ah")["items"][0]["ids"] == ["wkretarka-dewalt-18v"]
+        assert not noter.search("monitor w Warszawie")["items"][0]["ids"]
+        assert noter.search("Szukam czegoś do oświetlenia biurka")["items"][0]["ids"] == ["lampa-kreslarska-mosiadz"]
+        with catalog.database() as con:
+            con.execute("UPDATE market_items SET title=? WHERE id=?", ("Monitor do stanowiska RTX-4070", monitor))
+        assert noter.search("RTX 4070")["items"][0]["ids"] == [monitor]
+        assert not noter.search("RTX 4070 Ti")["items"][0]["ids"]
+
+        with catalog.database() as con:
+            con.execute("UPDATE market_items SET title=? WHERE id=?", ("Rower miejski z torbą i bagażnikiem", bicycle))
+        assert not noter.search("torba na rower")["items"][0]["ids"]
+        bundle = noter.search("rower z torbą oraz bagażnikiem")
+        assert len(bundle["items"]) == 1 and bundle["items"][0]["ids"] == [bicycle]
+        bundled = noter.search("lampę, lampę", total_budget=50000)
+        assert len(bundled["budget"]["selected"]) == 1
+
+        def offline(*_args, **_kwargs):
+            raise URLError("Ollama offline")
+
+        fallback = noter.search("krzesło", offline)
+        assert fallback["interpretation"] == "fallback" and fallback["items"][0]["ids"] == [chair]
+
         result = noter.search("torbę, krzesło, monitor, tablicę", fake_model)
+        assert result["interpretation"] == "assisted"
         assert [x["mention"] for x in result["items"]] == ["torbę", "krzesło", "monitor", "tablicę"]
         assert [x["ids"] for x in result["items"]] == [[], [chair], [monitor], []]
         assert result["items"][1]["category"] == "meble"
@@ -42,9 +74,17 @@ def run():
             con.execute("UPDATE market_items SET available=0 WHERE id=?", (chair,))
         assert not noter.search("torbę, krzesło, monitor, tablicę", fake_model)["items"][1]["ids"]
 
-        content = base64.b64encode("Gdańsk. Naprawiam rowery i prowadzę warsztaty. user@example.test".encode()).decode()
-        cv, images = extract({"filename": "cv.md", "content": content})
-        assert "warsztaty" in cv and "user@example.test" not in cv and not images
+        content = base64.b64encode("Anna Testowa\nGdańsk. Naprawiam rowery i prowadzę warsztaty. user@example.test".encode()).decode()
+        upload = {"filename": "cv.md", "content": content}
+        cv, images = extract(upload)
+        assert "warsztaty" in cv and "user@example.test" not in redact(cv) and not images
+        with patch("server.infer_local", return_value={"name": "Anna Testowa", "city": "Gdańsk", "contact": "user@example.test"}):
+            result = read_cv(upload)
+        assert result["name"] == "Anna Testowa" and result["city"] == "Gdańsk" and result["contact"] == "user@example.test"
+        assert not result["title"] and not result["description"] and not result["tags"]
+        with patch("server.infer_local", return_value={"name": "Anna Testowa", "city": "Kraków", "contact": "other@example.test"}):
+            result = read_cv(upload)
+        assert result["name"] == "Anna Testowa" and not result["city"] and not result["contact"]
 
 
 def check_market_migration():

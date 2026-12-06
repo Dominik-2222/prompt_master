@@ -91,7 +91,7 @@ def extract(data):
             raise ValueError("Wybierz CV w formacie PDF, DOCX, TXT, MD, PNG, JPG lub WebP.")
     except (binascii.Error, UnicodeError, zipfile.BadZipFile, KeyError, ElementTree.ParseError) as error:
         raise ValueError("Nie można odczytać pliku CV.") from error
-    content = redact(content).strip()
+    content = content.strip()
     if len(content) < 20:
         raise ValueError("W CV nie znaleziono tekstu. Wybierz inny plik.")
     return content[:9000], []

@@ -3,6 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import catalog
+from uuid import uuid4
+
 import community
 
 
@@ -10,9 +12,9 @@ def run():
     with TemporaryDirectory() as working:
         catalog.DATABASE = Path(working) / "hires.sqlite3"
         catalog.initialize()
-        user, _ = community.identity("register", {"name": "Klient testowy", "email": "hire@example.test",
+        user, _ = community.identity("register", {"name": "Klient testowy", "email": f"hire-{uuid4().hex}@example.test",
                                                   "password": "testowanie-2026"}, None)
-        other, _ = community.identity("register", {"name": "Inna osoba", "email": "other@example.test",
+        other, _ = community.identity("register", {"name": "Inna osoba", "email": f"other-{uuid4().hex}@example.test",
                                                    "password": "testowanie-2026"}, None)
         request = {"profile_id": "jan-kowalski"}
         community.mutate("hires", "POST", request, user)
@@ -29,7 +31,7 @@ def run():
             raise AssertionError("Another account could act on the hire")
         community.mutate("hires/" + identifier, "PUT", {"action": "simulate"}, user)
         with catalog.database() as con:
-            con.execute("UPDATE demo_hires SET simulate_at=datetime('now','-1 second') WHERE id=?", (identifier,))
+            con.execute("UPDATE demo_hires SET simulate_at=? WHERE id=?", ('2000-01-01 00:00:00', identifier))
         records = community.workspace(user)["hires"]
         replacement, cancelled = records
         assert cancelled["status"] == "provider_cancelled" and not cancelled["seen"]

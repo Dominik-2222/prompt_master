@@ -1,3 +1,4 @@
+import { AppLink } from './app-links'
 import { BriefcaseBusiness, CalendarDays, RotateCw, Star } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { BookingRow } from './AccountPages'
@@ -7,7 +8,7 @@ import type { Community, DemoHire } from './community'
 import { priceLabel } from './market'
 
 const labels = {
-  active: 'Zatrudniony', replacement: 'Propozycja zastępstwa', provider_cancelled: 'Oferujący zrezygnował',
+  active: 'Zapisane zlecenie', replacement: 'Propozycja zastępstwa', provider_cancelled: 'Oferujący zrezygnował',
   client_cancelled: 'Zrezygnowano', completed: 'Wykonane',
 }
 
@@ -25,8 +26,8 @@ function DemoRow({ entry, community }: { entry: DemoHire; community: Community }
     finally { setBusy(false) }
   }
   return <article className="booking-row hire-card">
-    <div className="section-head"><div><h3><a className="text-link" href={'/fachowiec/' + entry.profile_id}>{entry.provider_name}</a></h3>
-      <p>{entry.title}</p></div><span className="pill">{labels[entry.status]} · demo</span></div>
+    <div className="section-head"><div><h3><AppLink className="text-link" href={'/fachowiec/' + entry.profile_id}>{entry.provider_name}</AppLink></h3>
+      <p>{entry.title}</p></div><span className="pill">{labels[entry.status]}</span></div>
     <p>{specialties[entry.specialty]} · {entry.city}{entry.demo_price != null && ' · od ' + priceLabel(entry.demo_price)}</p>
     {entry.service_name && <p>{entry.service_name}</p>}{entry.address && <p>{entry.address}</p>}{entry.note && <p>{entry.note}</p>}{entry.date && <p><CalendarDays size={16} /> Proponowany termin {entry.date} · {entry.time}</p>}
     {entry.former_name && <p>Zastępstwo za: {entry.former_name}</p>}
@@ -43,9 +44,9 @@ function DemoRow({ entry, community }: { entry: DemoHire; community: Community }
         <button className="btn quiet" type="button" disabled={busy} onClick={() => void update('archive')}>Ukryj z listy</button>}
     </div>
     {entry.status === 'completed' && !entry.rating && <form className="form-actions" onSubmit={event => { event.preventDefault(); void update('rate') }}>
-      <label className="city-field"><span>Ocena</span><select aria-label="Ocena zlecenia demo" value={rating} onChange={event => setRating(event.target.value)}>
+      <label className="city-field"><span>Ocena</span><select aria-label="Ocena zlecenia" value={rating} onChange={event => setRating(event.target.value)}>
         {[5, 4, 3, 2, 1].map(value => <option key={value}>{value}</option>)}</select></label>
-      <button className="btn primary" disabled={busy}>Zapisz ocenę demo</button>
+      <button className="btn primary" disabled={busy}>Zapisz ocenę</button>
     </form>}
   </article>
 }
@@ -77,7 +78,7 @@ export function HiredPage({ community, profiles, unread }: { community: Communit
   return <div className="panel content-card" data-nav-key="2" data-nav-container="true">
     <h2><BriefcaseBusiness size={20} /> Zatrudnieni</h2>
     <dl className="hired-totals">{summary.map(([label, total]) => <div key={label} className="panel"><dt>{label}</dt><dd>{total}</dd></div>)}</dl>
-    {!user ? <a className="btn primary" href="/logowanie?dalej=%2Fprofil%3Ftab%3Dzatrudnieni">Zaloguj się, by zobaczyć zlecenia</a> : <>
+    {!user ? <AppLink className="btn primary" href="/logowanie?dalej=%2Fprofil%3Ftab%3Dzatrudnieni">Zaloguj się, by zobaczyć zlecenia</AppLink> : <>
       <p>Aktywne zlecenia: {counts}{unread > 0 && ' · Nowe rezygnacje: ' + unread}</p>
       {(issue || community.error) && <p className="error" role="alert">{issue || community.error}</p>}
       {!appointments.length && !community.workspace.hires.length && <p>Nie masz jeszcze zleceń. Wybierz ofertę w katalogu albo w wynikach AI.</p>}
@@ -86,7 +87,7 @@ export function HiredPage({ community, profiles, unread }: { community: Communit
           ? profiles.find(profile => profile.active && profile.id !== booking.profile_id && profile.city === booking.city && profile.specialty === booking.specialty && profile.bookable && !profile.demo)
           : undefined
         return <section key={booking.id}><BookingRow booking={booking} community={community} />
-          {replacement && <p>Możliwe zastępstwo: <a className="text-link" href={'/fachowiec/' + replacement.id}>{replacement.name}</a>. Termin wymaga nowej propozycji.</p>}
+          {replacement && <p>Możliwe zastępstwo: <AppLink className="text-link" href={'/fachowiec/' + replacement.id}>{replacement.name}</AppLink>. Termin wymaga nowej propozycji.</p>}
         </section>
       })}
       {community.workspace.hires.map(entry => <DemoRow key={entry.id} entry={entry} community={community} />)}
